@@ -34,6 +34,7 @@ migrate_working_dir/
 **/out/
 **/.turbo/
 next-env.d.ts
+*.tsbuildinfo
 
 # Flutter leftovers (if switching between main and this branch)
 **/doc/api/
