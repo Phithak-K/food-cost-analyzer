@@ -220,3 +220,105 @@ def test_websocket_initial_state_and_status_sync(client: TestClient):
         broadcast = ws.receive_json()
         assert broadcast["event"] == "ORDER_STATUS_CHANGED"
         assert broadcast["data"]["status"] == "READY"
+
+
+def test_database_check_constraints_enforced(client: TestClient):
+    from sqlalchemy.exc import IntegrityError
+    from app.database import SessionLocal
+    from app.models import Ingredient, Recipe
+
+    # 1. Negative stock must be blocked at DB level
+    db = SessionLocal()
+    try:
+        bad_ing = Ingredient(
+            name="Negative Stock Test",
+            category="Test",
+            purchase_price=100.0,
+            purchase_quantity=1.0,
+            purchase_unit="kg",
+            cost_per_base_unit=0.1,
+            yield_percent=100.0,
+            current_stock=-1.0,
+            min_stock_alert=1.0,
+        )
+        db.add(bad_ing)
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+
+        # 2. Invalid yield (> 100%) must be blocked at DB level
+        bad_yield = Ingredient(
+            name="Bad Yield Test",
+            category="Test",
+            purchase_price=100.0,
+            purchase_quantity=1.0,
+            purchase_unit="kg",
+            cost_per_base_unit=0.1,
+            yield_percent=150.0,
+            current_stock=5.0,
+            min_stock_alert=1.0,
+        )
+        db.add(bad_yield)
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+
+        # 3. Non-positive recipe selling price must be blocked at DB level
+        bad_recipe = Recipe(
+            name="Zero Price Dish",
+            category="Main Course",
+            selling_price=0.0,
+            target_cost_percent=30.0,
+        )
+        db.add(bad_recipe)
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+    finally:
+        db.close()
+
+
+def test_postgres_for_update_ordered_lock_sql():
+    from sqlalchemy.dialects import postgresql
+    from app.database import SessionLocal
+    from app.models import Ingredient
+
+    db = SessionLocal()
+    try:
+        q = (
+            db.query(Ingredient)
+            .filter(Ingredient.id.in_(["ing_1", "ing_32"]))
+            .order_by(Ingredient.id.asc())
+            .with_for_update()
+        )
+        compiled = str(
+            q.statement.compile(dialect=postgresql.dialect())
+        )
+        assert "ORDER BY ingredients.id ASC" in compiled
+        assert "FOR UPDATE" in compiled
+    finally:
+        db.close()
+
+
+def test_cross_recipe_shared_ingredient_atomic_blocking(client: TestClient):
+    # rec_15 (Croissant) & rec_25 (Apple Croissant Tart) both use ing_25 (3 pcs in stock).
+    # Ordering 2 of each (= 4 pcs total) must fail atomically and leave ing_25 at 3.0 pcs.
+    fail_res = client.post(
+        "/api/orders",
+        json={
+            "tableNumber": "โต๊ะ 09",
+            "orderType": "ทานที่ร้าน (Dine-In)",
+            "items": [
+                {"recipeId": "rec_15", "quantity": 2},
+                {"recipeId": "rec_25", "quantity": 2},
+            ],
+        },
+    )
+    assert fail_res.status_code == 400
+    body = fail_res.json()
+    assert body["code"] == "INSUFFICIENT_STOCK"
+    assert any("Croissant" in i["name"] for i in body["insufficientItems"])
+
+    ings = client.get("/api/ingredients").json()["data"]
+    croissant = next(i for i in ings if i["id"] == "ing_25")
+    assert croissant["currentStock"] == 3.0

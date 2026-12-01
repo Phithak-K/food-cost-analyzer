@@ -50,7 +50,13 @@ def create_ingredient(payload: IngredientCreate, db: Session = Depends(get_db)):
 
 @router.put("/{ingredient_id}")
 def update_ingredient(ingredient_id: str, payload: IngredientUpdate, db: Session = Depends(get_db)):
-    ing = db.query(Ingredient).filter(Ingredient.id == ingredient_id).first()
+    ing = (
+        db.query(Ingredient)
+        .filter(Ingredient.id == ingredient_id)
+        .with_for_update()
+        .populate_existing()
+        .first()
+    )
     if not ing:
         raise HTTPException(status_code=404, detail="Ingredient not found")
 
@@ -84,7 +90,13 @@ def update_ingredient(ingredient_id: str, payload: IngredientUpdate, db: Session
 
 @router.patch("/{ingredient_id}/restock")
 def restock_ingredient(ingredient_id: str, payload: IngredientRestock, db: Session = Depends(get_db)):
-    ing = db.query(Ingredient).filter(Ingredient.id == ingredient_id).first()
+    ing = (
+        db.query(Ingredient)
+        .filter(Ingredient.id == ingredient_id)
+        .with_for_update()
+        .populate_existing()
+        .first()
+    )
     if not ing:
         raise HTTPException(status_code=404, detail="Ingredient not found")
 

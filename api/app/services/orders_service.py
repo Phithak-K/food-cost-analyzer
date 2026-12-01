@@ -3,7 +3,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session, joinedload
 
-from app.models import Ingredient, Order, OrderItem, Recipe, RecipeIngredient, SalesLog
+from app.models import Ingredient, Order, OrderItem, Recipe, SalesLog
 from app.schemas import CreateOrderInput
 from app.utils.unit_converter import UnitConverter
 
@@ -54,11 +54,13 @@ class OrdersService:
 
     @classmethod
     def create_order(cls, db: Session, payload: CreateOrderInput) -> dict[str, Any]:
-        recipe_ids = list({i.recipeId for i in payload.items})
+        recipe_ids = sorted({i.recipeId for i in payload.items})
+        # 1. Load recipes & BOM links ONLY (defer Ingredient load until FOR UPDATE lock)
         recipes = (
             db.query(Recipe)
-            .options(joinedload(Recipe.ingredients).joinedload(RecipeIngredient.ingredient))
+            .options(joinedload(Recipe.ingredients))
             .filter(Recipe.id.in_(recipe_ids))
+            .order_by(Recipe.id.asc())
             .all()
         )
         recipe_map = {r.id: r for r in recipes}
@@ -67,7 +69,29 @@ class OrdersService:
             if rid not in recipe_map:
                 raise ValueError(f"Recipe not found with ID: {rid}")
 
-        # 1. Aggregate ingredient consumption across all ordered items (BOM explosion)
+        # 2. Collect all ingredient IDs needed and acquire Pessimistic Row-Level Locks
+        #    sorted strictly by ingredient.id ASC to prevent Deadlocks under concurrent POS checkouts.
+        sorted_ing_ids = sorted(
+            {
+                ri.ingredient_id
+                for item in payload.items
+                for ri in recipe_map[item.recipeId].ingredients
+            }
+        )
+
+        locked_ing_map: dict[str, Ingredient] = {}
+        if sorted_ing_ids:
+            locked_ingredients = (
+                db.query(Ingredient)
+                .filter(Ingredient.id.in_(sorted_ing_ids))
+                .order_by(Ingredient.id.asc())
+                .with_for_update()
+                .populate_existing()
+                .all()
+            )
+            locked_ing_map = {ing.id: ing for ing in locked_ingredients}
+
+        # 3. Aggregate ingredient consumption from freshly locked Ingredient rows (BOM explosion)
         ingredient_consumption: dict[str, dict[str, Any]] = {}
         total_order_amount = 0.0
         total_order_cost = 0.0
@@ -79,7 +103,7 @@ class OrdersService:
             single_recipe_cost = 0.0
 
             for ri in recipe.ingredients:
-                ing = ri.ingredient
+                ing = locked_ing_map.get(ri.ingredient_id)
                 if not ing:
                     continue
                 item_cost = UnitConverter.calculate_item_cost(
@@ -124,7 +148,7 @@ class OrdersService:
                 }
             )
 
-        # 2. Validate stock sufficiency atomically
+        # 4. Validate stock sufficiency atomically under held row locks
         insufficient_list: list[dict[str, Any]] = []
         for entry in ingredient_consumption.values():
             if entry["currentStock"] + 1e-9 < entry["requiredStock"]:
@@ -139,6 +163,8 @@ class OrdersService:
                 )
 
         if insufficient_list:
+            # Release PostgreSQL row locks immediately on shortage
+            db.rollback()
             descriptions = ", ".join(
                 f'"{i["name"]}" (คงเหลือ {i["availableStock"]} {i["unit"]}, ต้องการ {i["requiredStock"]} {i["unit"]})'
                 for i in insufficient_list
@@ -148,57 +174,62 @@ class OrdersService:
                 insufficient_list,
             )
 
-        # 3. Deduct stock atomically
-        for entry in ingredient_consumption.values():
-            ing: Ingredient = entry["ingredient"]
-            remaining = max(0.0, entry["currentStock"] - entry["requiredStock"])
-            ing.current_stock = round(remaining, 2)
+        # 5. Deduct stock atomically & persist Order inside the same locked transaction
+        try:
+            for entry in ingredient_consumption.values():
+                ing: Ingredient = entry["ingredient"]
+                remaining = round(entry["currentStock"] - entry["requiredStock"], 2)
+                if remaining < 0.0 and abs(remaining) <= 1e-6:
+                    remaining = 0.0
+                ing.current_stock = remaining
 
-        # 4. Create Order & OrderItems
-        order_number = (
-            payload.orderNumber
-            or f"ORD-{str(int(datetime.now(timezone.utc).timestamp() * 1000))[-5:]}"
-        )
-        table_number = (
-            "รับกลับบ้าน (Takeaway)"
-            if "กลับบ้าน" in payload.orderType or "takeaway" in payload.orderType.lower()
-            else payload.tableNumber
-        )
-
-        order = Order(
-            order_number=order_number,
-            table_number=table_number,
-            order_type=payload.orderType,
-            total_amount=round(total_order_amount, 2),
-            total_cost=round(total_order_cost, 2),
-            status="COMPLETED",
-        )
-        db.add(order)
-        db.flush()
-
-        for pi in prepared_items:
-            db.add(
-                OrderItem(
-                    order_id=order.id,
-                    recipe_id=pi["recipeId"],
-                    recipe_name=pi["recipeName"],
-                    quantity=pi["quantity"],
-                    price_per_unit=pi["pricePerUnit"],
-                    cost_per_unit=pi["costPerUnit"],
-                )
+            order_number = (
+                payload.orderNumber
+                or f"ORD-{str(int(datetime.now(timezone.utc).timestamp() * 1000))[-5:]}"
             )
-            rec = recipe_map[pi["recipeId"]]
-            rec.units_sold_monthly = int(rec.units_sold_monthly) + pi["quantity"]
-            db.add(
-                SalesLog(
-                    recipe_id=rec.id,
-                    quantity_sold=int(rec.units_sold_monthly),
-                    period=datetime.now(timezone.utc),
-                )
+            table_number = (
+                "รับกลับบ้าน (Takeaway)"
+                if "กลับบ้าน" in payload.orderType or "takeaway" in payload.orderType.lower()
+                else payload.tableNumber
             )
 
-        db.commit()
-        db.refresh(order)
+            order = Order(
+                order_number=order_number,
+                table_number=table_number,
+                order_type=payload.orderType,
+                total_amount=round(total_order_amount, 2),
+                total_cost=round(total_order_cost, 2),
+                status="COMPLETED",
+            )
+            db.add(order)
+            db.flush()
+
+            for pi in prepared_items:
+                db.add(
+                    OrderItem(
+                        order_id=order.id,
+                        recipe_id=pi["recipeId"],
+                        recipe_name=pi["recipeName"],
+                        quantity=pi["quantity"],
+                        price_per_unit=pi["pricePerUnit"],
+                        cost_per_unit=pi["costPerUnit"],
+                    )
+                )
+                rec = recipe_map[pi["recipeId"]]
+                rec.units_sold_monthly = int(rec.units_sold_monthly) + pi["quantity"]
+                db.add(
+                    SalesLog(
+                        recipe_id=rec.id,
+                        quantity_sold=int(rec.units_sold_monthly),
+                        period=datetime.now(timezone.utc),
+                    )
+                )
+
+            db.commit()
+            db.refresh(order)
+        except Exception:
+            db.rollback()
+            raise
 
         # Build KDS ticket payload for WebSocket broadcast
         kds_ticket = {

@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -24,6 +25,13 @@ def new_uuid() -> str:
 
 class Ingredient(Base):
     __tablename__ = "ingredients"
+    __table_args__ = (
+        CheckConstraint("current_stock >= 0", name="ck_ingredients_current_stock_non_negative"),
+        CheckConstraint("purchase_price > 0", name="ck_ingredients_purchase_price_positive"),
+        CheckConstraint("purchase_quantity > 0", name="ck_ingredients_purchase_quantity_positive"),
+        CheckConstraint("yield_percent > 0 AND yield_percent <= 100", name="ck_ingredients_yield_percent_range"),
+        CheckConstraint("min_stock_alert >= 0", name="ck_ingredients_min_stock_non_negative"),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -48,6 +56,10 @@ class Ingredient(Base):
 
 class Recipe(Base):
     __tablename__ = "recipes"
+    __table_args__ = (
+        CheckConstraint("selling_price > 0", name="ck_recipes_selling_price_positive"),
+        CheckConstraint("target_cost_percent > 0 AND target_cost_percent <= 100", name="ck_recipes_target_cost_range"),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -73,6 +85,7 @@ class RecipeIngredient(Base):
     __tablename__ = "recipe_ingredients"
     __table_args__ = (
         UniqueConstraint("recipe_id", "ingredient_id", name="uq_recipe_ingredient"),
+        CheckConstraint("quantity_used > 0", name="ck_recipe_ingredients_qty_positive"),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
@@ -130,6 +143,9 @@ class Order(Base):
 
 class OrderItem(Base):
     __tablename__ = "order_items"
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="ck_order_items_qty_positive"),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
     order_id: Mapped[str] = mapped_column(

@@ -114,3 +114,29 @@ def init_db() -> None:
                     conn.execute(
                         text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_def}")
                     )
+
+        # Apply CHECK constraints on existing PostgreSQL tables idempotently
+        if engine.dialect.name == "postgresql":
+            pg_checks: list[tuple[str, str, str]] = [
+                ("ingredients", "ck_ingredients_current_stock_non_negative", "current_stock >= 0"),
+                ("ingredients", "ck_ingredients_purchase_price_positive", "purchase_price > 0"),
+                ("ingredients", "ck_ingredients_purchase_quantity_positive", "purchase_quantity > 0"),
+                ("ingredients", "ck_ingredients_yield_percent_range", "yield_percent > 0 AND yield_percent <= 100"),
+                ("ingredients", "ck_ingredients_min_stock_non_negative", "min_stock_alert >= 0"),
+                ("recipes", "ck_recipes_selling_price_positive", "selling_price > 0"),
+                ("recipes", "ck_recipes_target_cost_range", "target_cost_percent > 0 AND target_cost_percent <= 100"),
+                ("recipe_ingredients", "ck_recipe_ingredients_qty_positive", "quantity_used > 0"),
+                ("order_items", "ck_order_items_qty_positive", "quantity > 0"),
+            ]
+            existing_constraints = {
+                row[0]
+                for row in conn.execute(
+                    text("SELECT conname FROM pg_constraint WHERE contype = 'c'")
+                ).fetchall()
+            }
+            for table_name, con_name, expr in pg_checks:
+                if inspector.has_table(table_name) and con_name not in existing_constraints:
+                    logger.info("Adding CHECK constraint %s on %s", con_name, table_name)
+                    conn.execute(
+                        text(f"ALTER TABLE {table_name} ADD CONSTRAINT {con_name} CHECK ({expr})")
+                    )
