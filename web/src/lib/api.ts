@@ -9,6 +9,9 @@ import type {
   OrderRecord,
   Recipe,
   SimulationResult,
+  StockMovement,
+  StockMovementSummary,
+  StockMovementType,
 } from "@/types";
 
 export const API_BASE_URL =
@@ -87,15 +90,76 @@ export const api = {
     });
     return res.data;
   },
-  restockIngredient: async (id: string, amount: number): Promise<Ingredient> => {
-    const res = await request<{ data: Ingredient }>(
+  restockIngredient: async (
+    id: string,
+    amount: number,
+    options?: { note?: string; referenceCode?: string; actorRole?: string }
+  ): Promise<Ingredient> => {
+    const res = await request<{ data: Ingredient; movement?: StockMovement }>(
       `/api/ingredients/${id}/restock`,
       {
         method: "PATCH",
-        body: JSON.stringify({ amount }),
+        body: JSON.stringify({
+          amount,
+          ...(options?.note?.trim() ? { note: options.note.trim() } : {}),
+          ...(options?.referenceCode?.trim()
+            ? { referenceCode: options.referenceCode.trim() }
+            : {}),
+          ...(options?.actorRole?.trim()
+            ? { actorRole: options.actorRole.trim() }
+            : {}),
+        }),
       }
     );
     return res.data;
+  },
+  recordWaste: async (
+    id: string,
+    amount: number,
+    options?: { note?: string; referenceCode?: string; actorRole?: string }
+  ): Promise<{ data: Ingredient; movement: StockMovement }> => {
+    return request<{ data: Ingredient; movement: StockMovement }>(
+      `/api/ingredients/${id}/waste`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          amount,
+          ...(options?.note?.trim() ? { note: options.note.trim() } : {}),
+          ...(options?.referenceCode?.trim()
+            ? { referenceCode: options.referenceCode.trim() }
+            : {}),
+          ...(options?.actorRole?.trim()
+            ? { actorRole: options.actorRole.trim() }
+            : {}),
+        }),
+      }
+    );
+  },
+  getStockMovements: async (params?: {
+    movementType?: StockMovementType | "ALL";
+    ingredientId?: string;
+    search?: string;
+    limit?: number;
+  }): Promise<{
+    count: number;
+    summary: StockMovementSummary;
+    data: StockMovement[];
+  }> => {
+    const qs = new URLSearchParams();
+    if (params?.movementType && params.movementType !== "ALL") {
+      qs.set("movement_type", params.movementType);
+    }
+    if (params?.ingredientId) {
+      qs.set("ingredient_id", params.ingredientId);
+    }
+    if (params?.search?.trim()) {
+      qs.set("search", params.search.trim());
+    }
+    if (params?.limit) {
+      qs.set("limit", String(params.limit));
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return request(`/api/ingredients/movements${suffix}`);
   },
   deleteIngredient: (id: string) =>
     request<{ success: boolean }>(`/api/ingredients/${id}`, {

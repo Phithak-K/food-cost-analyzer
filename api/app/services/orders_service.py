@@ -4,7 +4,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session, joinedload
 
-from app.models import Ingredient, Order, OrderItem, Recipe, SalesLog
+from app.models import Ingredient, Order, OrderItem, Recipe, SalesLog, StockMovement
 from app.schemas import CreateOrderInput
 from app.utils.unit_converter import UnitConverter
 
@@ -176,17 +176,8 @@ class OrdersService:
                 insufficient_list,
             )
 
-        # 5. Deduct stock atomically & persist Order inside the same locked transaction
+        # 5. Deduct stock atomically, log StockMovements & persist Order inside the same locked transaction
         try:
-            for entry in ingredient_consumption.values():
-                ing: Ingredient = entry["ingredient"]
-                remaining_dec = (
-                    Decimal(str(ing.current_stock)) - Decimal(str(entry["requiredStock"]))
-                ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-                if remaining_dec < Decimal("0.00") and abs(remaining_dec) <= Decimal("0.001"):
-                    remaining_dec = Decimal("0.00")
-                ing.current_stock = remaining_dec
-
             order_number = (
                 payload.orderNumber
                 or f"ORD-{str(int(datetime.now(timezone.utc).timestamp() * 1000))[-5:]}"
@@ -196,6 +187,38 @@ class OrdersService:
                 if "กลับบ้าน" in payload.orderType or "takeaway" in payload.orderType.lower()
                 else payload.tableNumber
             )
+
+            for entry in ingredient_consumption.values():
+                ing: Ingredient = entry["ingredient"]
+                balance_before = Decimal(str(ing.current_stock)).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+                req_dec = Decimal(str(entry["requiredStock"])).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+                remaining_dec = (balance_before - req_dec).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+                if remaining_dec < Decimal("0.00") and abs(remaining_dec) <= Decimal("0.01"):
+                    remaining_dec = Decimal("0.00")
+                ing.current_stock = remaining_dec
+                actual_delta = (remaining_dec - balance_before).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+                db.add(
+                    StockMovement(
+                        ingredient_id=ing.id,
+                        ingredient_name=ing.name,
+                        movement_type="ORDER_DEDUCT",
+                        quantity_change=actual_delta,
+                        unit=ing.purchase_unit,
+                        balance_before=balance_before,
+                        balance_after=remaining_dec,
+                        reference_code=f"#{order_number}",
+                        actor_role="Cashier (POS)",
+                        note=f"ตัดสต็อกอัตโนมัติตามสูตร BOM ({table_number})",
+                    )
+                )
 
             order = Order(
                 order_number=order_number,

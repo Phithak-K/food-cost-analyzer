@@ -9,6 +9,7 @@ import {
   ChefHat,
   ExternalLink,
   Flame,
+  History,
   LayoutDashboard,
   Lock,
   Menu,
@@ -45,6 +46,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/recipes", label: "สูตรอาหาร (Recipes)", icon: UtensilsCrossed, roles: ["manager"] },
   { href: "/recipes/builder", label: "สร้างสูตร (Builder)", icon: PlusCircle, roles: ["manager"] },
   { href: "/ingredients", label: "วัตถุดิบ & คลัง", icon: Package, roles: ["manager"] },
+  { href: "/stock-movements", label: "ประวัติเข้า-ออกคลัง", icon: History, roles: ["manager"] },
   { href: "/forecast", label: "พยากรณ์ AI & ของเสีย", icon: Sparkles, roles: ["manager"] },
   { href: "/simulation", label: "จำลองต้นทุน (What-If)", icon: SlidersHorizontal, roles: ["manager"] },
 ];

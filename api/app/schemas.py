@@ -31,6 +31,16 @@ class IngredientUpdate(BaseModel):
 
 class IngredientRestock(BaseModel):
     amount: float = Field(..., gt=0)
+    note: str = Field(default="เติมสต็อกเข้าคลัง", max_length=255)
+    referenceCode: str = Field(default="RESTOCK", max_length=100)
+    actorRole: str = Field(default="Manager", max_length=64)
+
+
+class IngredientWaste(BaseModel):
+    amount: float = Field(..., gt=0)
+    note: str = Field(default="ตัดของเสีย/วัตถุดิบชำรุด", max_length=255)
+    referenceCode: str = Field(default="WASTE-LOG", max_length=100)
+    actorRole: str = Field(default="Manager", max_length=64)
 
 
 class IngredientResponse(BaseModel):

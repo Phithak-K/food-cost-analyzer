@@ -130,6 +130,11 @@ def init_db() -> None:
                 ("recipe_ingredients", "ck_recipe_ingredients_qty_positive", "quantity_used > 0"),
                 ("orders", "ck_orders_kds_status_valid", "kds_status IN ('COOKING', 'READY', 'SERVED')"),
                 ("order_items", "ck_order_items_qty_positive", "quantity > 0"),
+                (
+                    "stock_movements",
+                    "ck_stock_movements_type_valid",
+                    "movement_type IN ('RESTOCK', 'ORDER_DEDUCT', 'ADJUSTMENT', 'WASTE', 'INITIAL')",
+                ),
             ]
             existing_constraints = {
                 row[0]
@@ -189,12 +194,38 @@ def init_db() -> None:
                         )
                     )
 
+            # Ensure stock_movements preserves audit trail if an ingredient is deleted (SET NULL)
+            if inspector.has_table("stock_movements"):
+                sm_fk = conn.execute(
+                    text(
+                        "SELECT pg_get_constraintdef(oid) "
+                        "FROM pg_constraint "
+                        "WHERE conrelid = 'stock_movements'::regclass "
+                        "AND conname = 'stock_movements_ingredient_id_fkey'"
+                    )
+                ).scalar()
+                if sm_fk and "ON DELETE SET NULL" not in sm_fk:
+                    logger.info("Upgrading stock_movements.ingredient_id FK to ON DELETE SET NULL")
+                    conn.execute(
+                        text("ALTER TABLE stock_movements ALTER COLUMN ingredient_id DROP NOT NULL")
+                    )
+                    conn.execute(
+                        text(
+                            "ALTER TABLE stock_movements "
+                            "DROP CONSTRAINT stock_movements_ingredient_id_fkey, "
+                            "ADD CONSTRAINT stock_movements_ingredient_id_fkey "
+                            "FOREIGN KEY (ingredient_id) REFERENCES ingredients(id) ON DELETE SET NULL"
+                        )
+                    )
+
             # Ensure composite and partial performance indexes exist on PostgreSQL
             pg_indexes = [
                 "CREATE INDEX IF NOT EXISTS ix_orders_status_created_at ON orders (status, created_at DESC)",
                 "CREATE INDEX IF NOT EXISTS ix_orders_kds_status_created_at ON orders (kds_status, created_at DESC)",
                 "CREATE INDEX IF NOT EXISTS ix_sales_logs_recipe_period ON sales_logs (recipe_id, period DESC)",
                 "CREATE INDEX IF NOT EXISTS ix_ingredients_low_stock ON ingredients (current_stock) WHERE current_stock <= min_stock_alert",
+                "CREATE INDEX IF NOT EXISTS ix_stock_movements_ing_created ON stock_movements (ingredient_id, created_at DESC)",
+                "CREATE INDEX IF NOT EXISTS ix_stock_movements_type_created ON stock_movements (movement_type, created_at DESC)",
             ]
             for idx_sql in pg_indexes:
                 conn.execute(text(idx_sql))

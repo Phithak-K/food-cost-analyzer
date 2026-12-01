@@ -1,8 +1,17 @@
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
-from app.models import Ingredient, Order, OrderItem, Recipe, RecipeIngredient, SalesLog
+from app.models import (
+    Ingredient,
+    Order,
+    OrderItem,
+    Recipe,
+    RecipeIngredient,
+    SalesLog,
+    StockMovement,
+)
 from app.utils.unit_converter import UnitConverter
 
 # All 40 Ingredients (matching main branch + demo low-stock items ing_25, ing_32, ing_33)
@@ -219,4 +228,49 @@ def seed_database_if_empty(db: Session) -> None:
                 )
             )
 
+    db.commit()
+    seed_stock_movements_if_empty(db)
+
+
+def seed_stock_movements_if_empty(db: Session) -> None:
+    if db.query(StockMovement).count() > 0:
+        return
+    if db.query(Ingredient).count() == 0:
+        return
+
+    now = datetime.now(timezone.utc)
+    ing_map = {
+        i.id: i
+        for i in db.query(Ingredient)
+        .filter(Ingredient.id.in_(["ing_1", "ing_2", "ing_8", "ing_9", "ing_32"]))
+        .all()
+    }
+
+    samples = [
+        ("ing_1", "RESTOCK", Decimal("20.00"), Decimal("60.00"), Decimal("80.00"), "PO-2026-081", "Manager", "รับเข้าปลาแซลมอนสดรอบเช้า (Ocean Fresh Co.)", now - timedelta(hours=3)),
+        ("ing_9", "WASTE", Decimal("-0.50"), Decimal("35.50"), Decimal("35.00"), "WASTE-AM01", "Manager", "ตัดชำรุดผักโขมใบช้ำจากการตรวจคุณภาพก่อนเปิดร้าน", now - timedelta(hours=2)),
+        ("ing_1", "ORDER_DEDUCT", Decimal("-0.36"), Decimal("80.36"), Decimal("80.00"), "#ORD-7801", "Cashier (POS)", "ตัดสต็อกอัตโนมัติตามสูตร BOM (โต๊ะ 04)", now - timedelta(minutes=35)),
+        ("ing_2", "ORDER_DEDUCT", Decimal("-0.25"), Decimal("50.25"), Decimal("50.00"), "#ORD-7802", "Cashier (POS)", "ตัดสต็อกอัตโนมัติตามสูตร BOM (โต๊ะ 08)", now - timedelta(minutes=22)),
+        ("ing_8", "ORDER_DEDUCT", Decimal("-0.40"), Decimal("60.40"), Decimal("60.00"), "#ORD-7803", "Cashier (POS)", "ตัดสต็อกอัตโนมัติตามสูตร BOM (รับกลับบ้าน)", now - timedelta(minutes=10)),
+    ]
+
+    for ing_id, m_type, qty, before, after, ref, actor, note, ts in samples:
+        ing = ing_map.get(ing_id)
+        if not ing:
+            continue
+        db.add(
+            StockMovement(
+                ingredient_id=ing.id,
+                ingredient_name=ing.name,
+                movement_type=m_type,
+                quantity_change=qty,
+                unit=ing.purchase_unit,
+                balance_before=before,
+                balance_after=after,
+                reference_code=ref,
+                actor_role=actor,
+                note=note,
+                created_at=ts,
+            )
+        )
     db.commit()

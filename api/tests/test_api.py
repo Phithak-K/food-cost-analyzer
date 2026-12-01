@@ -459,3 +459,135 @@ def test_numeric_decimal_precision_and_composite_indexes(client: TestClient):
         db.close()
 
     assert client.delete(f"/api/ingredients/{ing_id}").status_code == 200
+
+
+def test_stock_movements_audit_ledger_and_waste_logging(client: TestClient):
+    from decimal import Decimal
+    from sqlalchemy import Numeric
+    from sqlalchemy.exc import IntegrityError
+    from app.database import SessionLocal
+    from app.models import StockMovement
+
+    # 1. Verify ORM Numeric columns & composite indexes
+    assert isinstance(StockMovement.__table__.c.quantity_change.type, Numeric)
+    assert isinstance(StockMovement.__table__.c.balance_before.type, Numeric)
+    assert isinstance(StockMovement.__table__.c.balance_after.type, Numeric)
+    sm_indexes = {idx.name for idx in StockMovement.__table__.indexes}
+    assert "ix_stock_movements_ing_created" in sm_indexes
+    assert "ix_stock_movements_type_created" in sm_indexes
+
+    # 2. Seeded movements exist on GET /api/ingredients/movements
+    init_res = client.get("/api/ingredients/movements")
+    assert init_res.status_code == 200
+    init_body = init_res.json()
+    assert init_body["success"] is True
+    assert init_body["count"] >= 5
+    assert init_body["summary"]["totalMovements"] >= 5
+
+    # 3. Create ingredient -> records INITIAL movement
+    create_res = client.post(
+        "/api/ingredients",
+        json={
+            "name": "Audit Ledger Test Truffle",
+            "category": "Specialty",
+            "purchasePrice": 1200.0,
+            "purchaseQuantity": 1.0,
+            "purchaseUnit": "kg",
+            "yieldPercent": 100.0,
+            "currentStock": 10.0,
+            "minStockAlert": 2.0,
+            "supplier": "Audit Farms",
+        },
+    )
+    assert create_res.status_code == 201
+    ing_id = create_res.json()["data"]["id"]
+
+    # 4. Restock with custom PO & note -> records RESTOCK movement
+    restock_res = client.patch(
+        f"/api/ingredients/{ing_id}/restock",
+        json={
+            "amount": 5.5,
+            "referenceCode": "PO-AUDIT-01",
+            "note": "รับเข้าทดสอบระบบ Audit",
+        },
+    )
+    assert restock_res.status_code == 200
+    assert restock_res.json()["data"]["currentStock"] == 15.5
+    assert restock_res.json()["movement"]["movementType"] == "RESTOCK"
+    assert restock_res.json()["movement"]["quantityChange"] == 5.5
+    assert restock_res.json()["movement"]["balanceBefore"] == 10.0
+    assert restock_res.json()["movement"]["balanceAfter"] == 15.5
+    assert restock_res.json()["movement"]["referenceCode"] == "PO-AUDIT-01"
+
+    # 5. Manual stock edit via PUT -> records ADJUSTMENT movement
+    put_res = client.put(f"/api/ingredients/{ing_id}", json={"currentStock": 12.0})
+    assert put_res.status_code == 200
+    assert put_res.json()["data"]["currentStock"] == 12.0
+
+    # 6. Log waste via POST /waste -> records negative WASTE movement
+    waste_res = client.post(
+        f"/api/ingredients/{ing_id}/waste",
+        json={
+            "amount": 2.0,
+            "referenceCode": "WASTE-AUDIT-01",
+            "note": "วัตถุดิบเสียหายระหว่างเตรียม",
+        },
+    )
+    assert waste_res.status_code == 200
+    assert waste_res.json()["data"]["currentStock"] == 10.0
+    assert waste_res.json()["movement"]["movementType"] == "WASTE"
+    assert waste_res.json()["movement"]["quantityChange"] == -2.0
+    assert waste_res.json()["movement"]["balanceBefore"] == 12.0
+    assert waste_res.json()["movement"]["balanceAfter"] == 10.0
+
+    # 7. Waste exceeding current stock must return 400 and leave stock untouched
+    over_waste = client.post(
+        f"/api/ingredients/{ing_id}/waste",
+        json={"amount": 50.0, "note": "เกินสต็อก"},
+    )
+    assert over_waste.status_code == 400
+
+    # Verify all 4 movement types for this ingredient via filtered query
+    ing_logs = client.get(f"/api/ingredients/movements?ingredient_id={ing_id}").json()["data"]
+    types_logged = {m["movementType"] for m in ing_logs}
+    assert types_logged == {"INITIAL", "RESTOCK", "ADJUSTMENT", "WASTE"}
+
+    # 8. POS order automatically logs ORDER_DEDUCT referencing #orderNumber
+    order_res = client.post(
+        "/api/orders",
+        json={
+            "tableNumber": "โต๊ะ 03",
+            "orderType": "ทานที่ร้าน (Dine-In)",
+            "items": [{"recipeId": "rec_1", "quantity": 1}],
+        },
+    )
+    assert order_res.status_code == 201
+    order_num = order_res.json()["data"]["orderNumber"]
+    deduct_logs = client.get(
+        f"/api/ingredients/movements?movement_type=ORDER_DEDUCT&search={order_num}"
+    ).json()["data"]
+    assert len(deduct_logs) >= 1
+    assert all(m["referenceCode"] == f"#{order_num}" for m in deduct_logs)
+    assert all(m["quantityChange"] < 0 for m in deduct_logs)
+
+    # Cleanup test ingredient
+    assert client.delete(f"/api/ingredients/{ing_id}").status_code == 200
+
+    # 9. DB CHECK constraint rejects invalid movement_type
+    db = SessionLocal()
+    try:
+        bad_mv = StockMovement(
+            ingredient_id="ing_1",
+            ingredient_name="Test",
+            movement_type="INVALID_TYPE",
+            quantity_change=Decimal("1.00"),
+            unit="kg",
+            balance_before=Decimal("1.00"),
+            balance_after=Decimal("2.00"),
+        )
+        db.add(bad_mv)
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+    finally:
+        db.close()

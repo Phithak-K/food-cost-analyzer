@@ -8,7 +8,7 @@ from sqlalchemy import text
 from app.config import settings
 from app.database import SessionLocal, active_database_driver, engine, init_db
 from app.routes import analytics, ingredients, orders, recipes
-from app.seed import seed_database_if_empty
+from app.seed import seed_database_if_empty, seed_stock_movements_if_empty
 from app.services.orders_service import OrdersService
 from app.services.websocket_manager import ws_manager
 
@@ -19,6 +19,7 @@ async def lifespan(_app: FastAPI):
     db = SessionLocal()
     try:
         seed_database_if_empty(db)
+        seed_stock_movements_if_empty(db)
         # Hydrate real-time KDS WebSocket hub from persisted database orders
         ws_manager.hydrate_from_tickets(OrdersService.list_kds_tickets(db))
     finally:

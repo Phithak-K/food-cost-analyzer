@@ -1,8 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
+  History,
   Package,
   PackagePlus,
   Pencil,
@@ -35,6 +37,8 @@ export default function IngredientsPage() {
   const [category, setCategory] = useState("All");
   const [restockTarget, setRestockTarget] = useState<Ingredient | null>(null);
   const [restockAmount, setRestockAmount] = useState("10");
+  const [restockRef, setRestockRef] = useState("");
+  const [restockNote, setRestockNote] = useState("");
 
   // Add / Edit Modal state
   const [formOpen, setFormOpen] = useState(false);
@@ -132,12 +136,17 @@ export default function IngredientsPage() {
     const amt = parseFloat(restockAmount) || 0;
     if (amt <= 0) return;
     try {
-      await api.restockIngredient(restockTarget.id, amt);
+      await api.restockIngredient(restockTarget.id, amt, {
+        referenceCode: restockRef || undefined,
+        note: restockNote || undefined,
+      });
       showToast(
         `เติมสต็อก ${restockTarget.name} +${amt} ${restockTarget.purchaseUnit} สำเร็จ!`,
         "success"
       );
       setRestockTarget(null);
+      setRestockRef("");
+      setRestockNote("");
       await refreshCatalog();
     } catch {
       showToast("เติมสต็อกไม่สำเร็จ", "danger");
@@ -168,10 +177,16 @@ export default function IngredientsPage() {
               ทั้งหมด {ingredients.length} รายการ • ตัดสต็อกอัตโนมัติทุกครั้งที่มีออเดอร์จาก POS
             </p>
           </div>
-          <button onClick={openAddModal} className="btn-primary text-xs">
-            <Plus className="h-4 w-4" />
-            เพิ่มวัตถุดิบใหม่
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link href="/stock-movements" className="btn-ghost text-xs">
+              <History className="h-4 w-4 text-emerald-400" />
+              ประวัติเข้า-ออกคลัง
+            </Link>
+            <button onClick={openAddModal} className="btn-primary text-xs">
+              <Plus className="h-4 w-4" />
+              เพิ่มวัตถุดิบใหม่
+            </button>
+          </div>
         </div>
 
         {/* Critical Low Stock Highlight Banner */}
@@ -298,6 +313,8 @@ export default function IngredientsPage() {
                             setRestockAmount(
                               ing.purchaseUnit === "g" ? "500" : "10"
                             );
+                            setRestockRef("");
+                            setRestockNote("");
                           }}
                           className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 px-2.5 py-1 text-[11px] font-bold text-[#00F5A0] hover:bg-emerald-500/25 transition"
                         >
@@ -369,6 +386,30 @@ export default function IngredientsPage() {
                 onChange={(e) => setRestockAmount(e.target.value)}
                 className="input-dark"
                 autoFocus
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+                เลขที่อ้างอิง / ใบส่งของ (PO) (ไม่บังคับ)
+              </label>
+              <input
+                type="text"
+                value={restockRef}
+                onChange={(e) => setRestockRef(e.target.value)}
+                placeholder="เช่น PO-2026-015"
+                className="input-dark"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+                หมายเหตุการรับเข้า (Audit Log)
+              </label>
+              <input
+                type="text"
+                value={restockNote}
+                onChange={(e) => setRestockNote(e.target.value)}
+                placeholder="เช่น รับของรอบเช้าจากซัพพลายเออร์"
+                className="input-dark"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">

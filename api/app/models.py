@@ -185,3 +185,34 @@ class OrderItem(Base):
 
     order: Mapped["Order"] = relationship(back_populates="items")
     recipe: Mapped["Recipe"] = relationship(back_populates="order_items")
+
+
+class StockMovement(Base):
+    __tablename__ = "stock_movements"
+    __table_args__ = (
+        CheckConstraint(
+            "movement_type IN ('RESTOCK', 'ORDER_DEDUCT', 'ADJUSTMENT', 'WASTE', 'INITIAL')",
+            name="ck_stock_movements_type_valid",
+        ),
+        Index("ix_stock_movements_ing_created", "ingredient_id", "created_at"),
+        Index("ix_stock_movements_type_created", "movement_type", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
+    ingredient_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("ingredients.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    ingredient_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    movement_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    quantity_change: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    unit: Mapped[str] = mapped_column(String(32), nullable=False)
+    balance_before: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    balance_after: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    reference_code: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    actor_role: Mapped[str] = mapped_column(String(64), nullable=False, default="Manager")
+    note: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+
+    ingredient: Mapped["Ingredient"] = relationship()

@@ -69,6 +69,36 @@ export interface Ingredient {
   isCriticalStock: boolean;
 }
 
+export type StockMovementType =
+  | "RESTOCK"
+  | "ORDER_DEDUCT"
+  | "ADJUSTMENT"
+  | "WASTE"
+  | "INITIAL";
+
+export interface StockMovement {
+  id: string;
+  ingredientId: string | null;
+  ingredientName: string;
+  movementType: StockMovementType;
+  quantityChange: number;
+  unit: string;
+  balanceBefore: number;
+  balanceAfter: number;
+  referenceCode: string;
+  actorRole: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface StockMovementSummary {
+  totalMovements: number;
+  restockCount: number;
+  orderDeductCount: number;
+  wasteCount: number;
+  adjustmentCount: number;
+}
+
 export interface RecipeItemBreakdown {
   ingredientId: string;
   name: string;
