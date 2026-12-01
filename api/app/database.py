@@ -133,7 +133,7 @@ def init_db() -> None:
                 (
                     "stock_movements",
                     "ck_stock_movements_type_valid",
-                    "movement_type IN ('RESTOCK', 'ORDER_DEDUCT', 'ADJUSTMENT', 'WASTE', 'INITIAL')",
+                    "movement_type IN ('RESTOCK', 'ORDER_DEDUCT', 'ORDER_VOID', 'ADJUSTMENT', 'WASTE', 'INITIAL')",
                 ),
             ]
             existing_constraints = {
@@ -195,7 +195,27 @@ def init_db() -> None:
                     )
 
             # Ensure stock_movements preserves audit trail if an ingredient is deleted (SET NULL)
+            # and supports ORDER_VOID in ck_stock_movements_type_valid
             if inspector.has_table("stock_movements"):
+                sm_check = conn.execute(
+                    text(
+                        "SELECT pg_get_constraintdef(oid) "
+                        "FROM pg_constraint "
+                        "WHERE conrelid = 'stock_movements'::regclass "
+                        "AND conname = 'ck_stock_movements_type_valid'"
+                    )
+                ).scalar()
+                if sm_check and "ORDER_VOID" not in sm_check:
+                    logger.info("Upgrading ck_stock_movements_type_valid to allow ORDER_VOID")
+                    conn.execute(
+                        text(
+                            "ALTER TABLE stock_movements "
+                            "DROP CONSTRAINT ck_stock_movements_type_valid, "
+                            "ADD CONSTRAINT ck_stock_movements_type_valid "
+                            "CHECK (movement_type IN ('RESTOCK', 'ORDER_DEDUCT', 'ORDER_VOID', 'ADJUSTMENT', 'WASTE', 'INITIAL'))"
+                        )
+                    )
+
                 sm_fk = conn.execute(
                     text(
                         "SELECT pg_get_constraintdef(oid) "

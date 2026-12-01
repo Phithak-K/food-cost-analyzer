@@ -191,7 +191,7 @@ class StockMovement(Base):
     __tablename__ = "stock_movements"
     __table_args__ = (
         CheckConstraint(
-            "movement_type IN ('RESTOCK', 'ORDER_DEDUCT', 'ADJUSTMENT', 'WASTE', 'INITIAL')",
+            "movement_type IN ('RESTOCK', 'ORDER_DEDUCT', 'ORDER_VOID', 'ADJUSTMENT', 'WASTE', 'INITIAL')",
             name="ck_stock_movements_type_valid",
         ),
         Index("ix_stock_movements_ing_created", "ingredient_id", "created_at"),

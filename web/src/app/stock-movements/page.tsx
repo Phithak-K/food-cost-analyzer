@@ -11,6 +11,7 @@ import {
   Package,
   PackageCheck,
   RefreshCw,
+  RotateCcw,
   Search,
   ShoppingBag,
   Sliders,
@@ -49,6 +50,12 @@ const MOVEMENT_META: Record<
     shortLabel: "ขาย POS",
     badgeClass: "bg-sky-500/15 border-sky-500/40 text-sky-300",
     icon: ShoppingBag,
+  },
+  ORDER_VOID: {
+    label: "คืนสต็อกจากยกเลิกบิล (Void)",
+    shortLabel: "คืนสต็อก Void",
+    badgeClass: "bg-cyan-500/15 border-cyan-500/40 text-cyan-300",
+    icon: RotateCcw,
   },
   WASTE: {
     label: "ตัดของเสีย / ชำรุด",
@@ -114,13 +121,14 @@ function exportMovementsToCsv(rows: StockMovement[]): void {
 }
 
 export default function StockMovementsPage() {
-  const { ingredients, refreshCatalog, showToast } = useApp();
+  const { ingredients, stockSyncVersion, refreshCatalog, showToast } = useApp();
 
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [summary, setSummary] = useState<StockMovementSummary>({
     totalMovements: 0,
     restockCount: 0,
     orderDeductCount: 0,
+    orderVoidCount: 0,
     wasteCount: 0,
     adjustmentCount: 0,
   });
@@ -152,7 +160,7 @@ export default function StockMovementsPage() {
 
   useEffect(() => {
     void loadMovements();
-  }, [loadMovements]);
+  }, [loadMovements, stockSyncVersion]);
 
   const filteredMovements = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -182,6 +190,7 @@ export default function StockMovementsPage() {
     { id: "ALL", label: "ทั้งหมด", count: summary.totalMovements },
     { id: "RESTOCK", label: "เติมสต็อก", count: summary.restockCount },
     { id: "ORDER_DEDUCT", label: "ตัดจาก POS", count: summary.orderDeductCount },
+    { id: "ORDER_VOID", label: "คืนสต็อก Void", count: summary.orderVoidCount },
     { id: "WASTE", label: "ของเสีย (Waste)", count: summary.wasteCount },
     { id: "ADJUSTMENT", label: "ปรับยอด (Adjust)" },
     { id: "INITIAL", label: "ตั้งต้น (Initial)" },

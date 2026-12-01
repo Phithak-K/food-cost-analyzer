@@ -20,6 +20,15 @@ class Settings:
     ALLOW_SQLITE_FALLBACK: bool = (
         os.getenv("ALLOW_SQLITE_FALLBACK", "true").lower() == "true"
     )
+    JWT_SECRET: str = os.getenv(
+        "JWT_SECRET", "menueng-pro-v2-dev-jwt-secret-key-change-in-prod"
+    )
+    JWT_EXPIRE_MINUTES: int = int(os.getenv("JWT_EXPIRE_MINUTES", "720"))
+    ROLE_PINS: dict[str, str] = {
+        "manager": os.getenv("MANAGER_PIN", "1234"),
+        "cashier": os.getenv("CASHIER_PIN", "2222"),
+        "kitchen": os.getenv("KITCHEN_PIN", "3333"),
+    }
     CORS_ORIGINS: list[str] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",

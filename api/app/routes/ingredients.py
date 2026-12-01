@@ -1,18 +1,21 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.auth import AuthUser, require_roles
 from app.database import get_db
 from app.schemas import (
     IngredientCreate,
     IngredientRestock,
     IngredientUpdate,
     IngredientWaste,
+    ReceivePurchaseOrderInput,
 )
 from app.services.ingredients_service import (
     ExcessiveWasteError,
     IngredientNotFoundError,
     IngredientsService,
 )
+from app.services.websocket_manager import ws_manager
 
 router = APIRouter(prefix="/api/ingredients", tags=["Ingredients & Inventory"])
 
@@ -45,55 +48,129 @@ def list_stock_movements(
     return {"success": True, **result}
 
 
+@router.get("/auto-po")
+def get_auto_purchase_orders(db: Session = Depends(get_db)):
+    data = IngredientsService.generate_auto_purchase_orders(db)
+    return {"success": True, "data": data}
+
+
+@router.post("/purchase-orders/receive")
+async def receive_purchase_order(
+    payload: ReceivePurchaseOrderInput,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(require_roles("manager")),
+):
+    try:
+        result = IngredientsService.receive_purchase_order(
+            db, payload, actor_role=user.actor_label
+        )
+    except IngredientNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    await ws_manager.broadcast(
+        "STOCK_UPDATED",
+        {
+            "action": "AUTO_PO_RECEIVED",
+            "poNumber": result["poNumber"],
+            "receivedCount": result["receivedCount"],
+            "actorRole": user.actor_label,
+        },
+    )
+    return {"success": True, "data": result}
+
+
 @router.post("", status_code=status.HTTP_201_CREATED)
-def create_ingredient(payload: IngredientCreate, db: Session = Depends(get_db)):
-    data = IngredientsService.create_ingredient(db, payload)
+async def create_ingredient(
+    payload: IngredientCreate,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(require_roles("manager")),
+):
+    data = IngredientsService.create_ingredient(
+        db, payload, actor_role=user.actor_label
+    )
+    await ws_manager.broadcast(
+        "STOCK_UPDATED",
+        {
+            "action": "CREATED",
+            "ingredientId": data["id"],
+            "ingredientName": data["name"],
+            "actorRole": user.actor_label,
+        },
+    )
     return {"success": True, "data": data}
 
 
 @router.put("/{ingredient_id}")
-def update_ingredient(
+async def update_ingredient(
     ingredient_id: str,
     payload: IngredientUpdate,
     db: Session = Depends(get_db),
+    user: AuthUser = Depends(require_roles("manager")),
 ):
     try:
-        data = IngredientsService.update_ingredient(db, ingredient_id, payload)
-        return {"success": True, "data": data}
+        data = IngredientsService.update_ingredient(
+            db, ingredient_id, payload, actor_role=user.actor_label
+        )
     except IngredientNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    await ws_manager.broadcast(
+        "STOCK_UPDATED",
+        {
+            "action": "ADJUSTED",
+            "ingredientId": data["id"],
+            "ingredientName": data["name"],
+            "currentStock": data["currentStock"],
+            "actorRole": user.actor_label,
+        },
+    )
+    return {"success": True, "data": data}
 
 
 @router.patch("/{ingredient_id}/restock")
-def restock_ingredient(
+async def restock_ingredient(
     ingredient_id: str,
     payload: IngredientRestock,
     db: Session = Depends(get_db),
+    user: AuthUser = Depends(require_roles("manager")),
 ):
     try:
-        result = IngredientsService.restock_ingredient(db, ingredient_id, payload)
-        return {
-            "success": True,
-            "data": result["ingredient"],
-            "movement": result["movement"],
-        }
+        result = IngredientsService.restock_ingredient(
+            db, ingredient_id, payload, actor_role=user.actor_label
+        )
     except IngredientNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    ing = result["ingredient"]
+    await ws_manager.broadcast(
+        "STOCK_UPDATED",
+        {
+            "action": "RESTOCK",
+            "ingredientId": ing["id"],
+            "ingredientName": ing["name"],
+            "currentStock": ing["currentStock"],
+            "unit": ing["purchaseUnit"],
+            "actorRole": user.actor_label,
+        },
+    )
+    return {
+        "success": True,
+        "data": ing,
+        "movement": result["movement"],
+    }
+
 
 @router.post("/{ingredient_id}/waste")
-def log_ingredient_waste(
+async def log_ingredient_waste(
     ingredient_id: str,
     payload: IngredientWaste,
     db: Session = Depends(get_db),
+    user: AuthUser = Depends(require_roles("manager")),
 ):
     try:
-        result = IngredientsService.log_waste(db, ingredient_id, payload)
-        return {
-            "success": True,
-            "data": result["ingredient"],
-            "movement": result["movement"],
-        }
+        result = IngredientsService.log_waste(
+            db, ingredient_id, payload, actor_role=user.actor_label
+        )
     except IngredientNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ExcessiveWasteError as exc:
@@ -101,11 +178,42 @@ def log_ingredient_waste(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
         ) from exc
 
+    ing = result["ingredient"]
+    await ws_manager.broadcast(
+        "STOCK_UPDATED",
+        {
+            "action": "WASTE",
+            "ingredientId": ing["id"],
+            "ingredientName": ing["name"],
+            "currentStock": ing["currentStock"],
+            "unit": ing["purchaseUnit"],
+            "actorRole": user.actor_label,
+        },
+    )
+    return {
+        "success": True,
+        "data": ing,
+        "movement": result["movement"],
+    }
+
 
 @router.delete("/{ingredient_id}")
-def delete_ingredient(ingredient_id: str, db: Session = Depends(get_db)):
+async def delete_ingredient(
+    ingredient_id: str,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(require_roles("manager")),
+):
     try:
         IngredientsService.delete_ingredient(db, ingredient_id)
-        return {"success": True, "deletedId": ingredient_id}
     except IngredientNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    await ws_manager.broadcast(
+        "STOCK_UPDATED",
+        {
+            "action": "DELETED",
+            "ingredientId": ingredient_id,
+            "actorRole": user.actor_label,
+        },
+    )
+    return {"success": True, "deletedId": ingredient_id}

@@ -172,3 +172,26 @@ class SimulationRequest(BaseModel):
 class KdsStatusUpdate(BaseModel):
     status: Literal["COOKING", "READY", "SERVED"]
     orderNumber: Optional[str] = None
+
+
+class LoginRequest(BaseModel):
+    role: Literal["manager", "cashier", "kitchen"]
+    pin: str = Field(..., min_length=4, max_length=12)
+
+
+class VoidOrderInput(BaseModel):
+    reason: str = Field(default="ลูกค้าขอยกเลิกรายการ", max_length=255)
+
+
+class ReceivePurchaseOrderItem(BaseModel):
+    ingredientId: str
+    amount: float = Field(..., gt=0)
+
+
+class ReceivePurchaseOrderInput(BaseModel):
+    poNumber: str = Field(..., min_length=1, max_length=100)
+    supplier: str = Field(default="General Supplier", max_length=255)
+    note: str = Field(
+        default="รับสินค้าตามใบสั่งซื้ออัตโนมัติ (Auto-PO)", max_length=255
+    )
+    items: list[ReceivePurchaseOrderItem] = Field(..., min_length=1)

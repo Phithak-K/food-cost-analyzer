@@ -17,7 +17,7 @@ import { ROLE_META, type UserRole } from "@/types";
 
 export default function RoleSelectPage() {
   const router = useRouter();
-  const { loginAsRole, health, showToast } = useApp();
+  const { authenticateRole, health, showToast } = useApp();
   const [selectedRole, setSelectedRole] = useState<UserRole>("manager");
   const [pin, setPin] = useState("");
   const [hasError, setHasError] = useState(false);
@@ -25,12 +25,21 @@ export default function RoleSelectPage() {
   const meta = ROLE_META[selectedRole];
 
   const completeLogin = useCallback(
-    (roleToLogin: UserRole) => {
-      loginAsRole(roleToLogin);
-      showToast(`ยินดีต้อนรับ ${ROLE_META[roleToLogin].label}`, "success");
-      router.push(ROLE_META[roleToLogin].defaultRoute);
+    async (roleToLogin: UserRole, pinCode?: string) => {
+      const code = pinCode ?? ROLE_META[roleToLogin].pinCode;
+      const ok = await authenticateRole(roleToLogin, code);
+      if (ok) {
+        showToast(
+          `ยินดีต้อนรับ ${ROLE_META[roleToLogin].label} (JWT Verified)`,
+          "success"
+        );
+        router.push(ROLE_META[roleToLogin].defaultRoute);
+      } else {
+        setHasError(true);
+        setTimeout(() => setPin(""), 420);
+      }
     },
-    [loginAsRole, router, showToast]
+    [authenticateRole, router, showToast]
   );
 
   const pressDigit = useCallback(
@@ -40,12 +49,7 @@ export default function RoleSelectPage() {
         const next = prev + digit;
         setHasError(false);
         if (next.length === 4) {
-          if (next === ROLE_META[selectedRole].pinCode) {
-            setTimeout(() => completeLogin(selectedRole), 140);
-          } else {
-            setHasError(true);
-            setTimeout(() => setPin(""), 420);
-          }
+          void completeLogin(selectedRole, next);
         }
         return next;
       });
@@ -309,7 +313,7 @@ export default function RoleSelectPage() {
 
           <button
             type="button"
-            onClick={() => completeLogin(selectedRole)}
+            onClick={() => void completeLogin(selectedRole)}
             className="mt-6 w-full btn-primary py-3 text-sm"
           >
             <Sparkles className="h-4 w-4" />

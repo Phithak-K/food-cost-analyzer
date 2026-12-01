@@ -7,7 +7,7 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import SessionLocal, active_database_driver, engine, init_db
-from app.routes import analytics, ingredients, orders, recipes
+from app.routes import analytics, auth, ingredients, orders, recipes
 from app.seed import (
     seed_database_if_empty,
     seed_expanded_menu_v2_if_missing,
@@ -51,6 +51,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth.router)
 app.include_router(ingredients.router)
 app.include_router(recipes.router)
 app.include_router(orders.router)

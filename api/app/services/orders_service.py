@@ -16,6 +16,14 @@ class InsufficientStockError(Exception):
         self.insufficient_items = insufficient_items
 
 
+class OrderNotFoundError(Exception):
+    pass
+
+
+class OrderAlreadyVoidedError(Exception):
+    pass
+
+
 def _dec2(value: float | Decimal) -> Decimal:
     return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
@@ -247,6 +255,7 @@ class OrdersService:
         ingredient_consumption: dict[str, dict[str, Any]],
         order_number: str,
         table_number: str,
+        actor_role: str = "Cashier (POS)",
     ) -> None:
         """Atomically deducts locked stock using Decimal math and writes audit rows."""
         for entry in ingredient_consumption.values():
@@ -268,7 +277,7 @@ class OrdersService:
                     balance_before=balance_before,
                     balance_after=remaining_dec,
                     reference_code=f"#{order_number}",
-                    actor_role="Cashier (POS)",
+                    actor_role=actor_role,
                     note=f"ตัดสต็อกอัตโนมัติตามสูตร BOM ({table_number})",
                 )
             )
@@ -321,7 +330,12 @@ class OrdersService:
         return order
 
     @classmethod
-    def create_order(cls, db: Session, payload: CreateOrderInput) -> dict[str, Any]:
+    def create_order(
+        cls,
+        db: Session,
+        payload: CreateOrderInput,
+        actor_role: str = "Cashier (POS)",
+    ) -> dict[str, Any]:
         recipe_map, locked_ing_map = cls._load_recipes_and_lock_ingredients(db, payload)
         (
             ingredient_consumption,
@@ -344,7 +358,11 @@ class OrdersService:
             )
 
             cls._deduct_stock_and_record_movements(
-                db, ingredient_consumption, order_number, table_number
+                db,
+                ingredient_consumption,
+                order_number,
+                table_number,
+                actor_role=actor_role,
             )
             order = cls._persist_order_and_sales_logs(
                 db,
@@ -369,10 +387,156 @@ class OrdersService:
         }
 
     @classmethod
+    def void_order(
+        cls,
+        db: Session,
+        order_id: str,
+        reason: str = "ลูกค้าขอยกเลิกรายการ",
+        actor_role: str = "Manager",
+    ) -> dict[str, Any]:
+        """
+        Compensating ACID Transaction:
+        Locks the Order row and all BOM Ingredient rows in deterministic ASC order,
+        marks the order CANCELLED, restores stock atomically, and logs ORDER_VOID entries.
+        """
+        order = (
+            db.query(Order)
+            .filter(Order.id == order_id)
+            .with_for_update()
+            .populate_existing()
+            .first()
+        )
+        if not order:
+            raise OrderNotFoundError("ไม่พบบิลขายที่ต้องการยกเลิก")
+        if order.status == "CANCELLED":
+            db.rollback()
+            raise OrderAlreadyVoidedError(
+                f"บิล #{order.order_number} ถูกยกเลิกและคืนสต็อกไปแล้ว"
+            )
+
+        order_items = (
+            db.query(OrderItem)
+            .filter(OrderItem.order_id == order.id)
+            .all()
+        )
+        recipe_ids = sorted({oi.recipe_id for oi in order_items})
+        recipes = (
+            db.query(Recipe)
+            .options(joinedload(Recipe.ingredients))
+            .filter(Recipe.id.in_(recipe_ids))
+            .order_by(Recipe.id.asc())
+            .all()
+            if recipe_ids
+            else []
+        )
+        recipe_map = {r.id: r for r in recipes}
+
+        sorted_ing_ids = sorted(
+            {
+                ri.ingredient_id
+                for oi in order_items
+                if oi.recipe_id in recipe_map
+                for ri in recipe_map[oi.recipe_id].ingredients
+            }
+        )
+        locked_ing_map: dict[str, Ingredient] = {}
+        if sorted_ing_ids:
+            locked_ings = (
+                db.query(Ingredient)
+                .filter(Ingredient.id.in_(sorted_ing_ids))
+                .order_by(Ingredient.id.asc())
+                .with_for_update()
+                .populate_existing()
+                .all()
+            )
+            locked_ing_map = {ing.id: ing for ing in locked_ings}
+
+        # Aggregate BOM quantities to restore
+        restore_map: dict[str, float] = {}
+        for oi in order_items:
+            rec = recipe_map.get(oi.recipe_id)
+            if not rec:
+                continue
+            for ri in rec.ingredients:
+                ing = locked_ing_map.get(ri.ingredient_id)
+                if not ing:
+                    continue
+                qty_in_stock_unit = UnitConverter.convert(
+                    float(ri.quantity_used) * int(oi.quantity),
+                    ri.unit,
+                    ing.purchase_unit,
+                )
+                restore_map[ing.id] = restore_map.get(ing.id, 0.0) + qty_in_stock_unit
+
+        restored_summary: list[dict[str, Any]] = []
+        clean_reason = reason.strip() or "ลูกค้าขอยกเลิกรายการ"
+        try:
+            for ing_id in sorted(restore_map.keys()):
+                ing = locked_ing_map[ing_id]
+                restore_dec = _dec2(restore_map[ing_id])
+                if restore_dec <= Decimal("0.00"):
+                    continue
+                balance_before = _dec2(ing.current_stock)
+                balance_after = _dec2(balance_before + restore_dec)
+                ing.current_stock = balance_after
+                db.add(
+                    StockMovement(
+                        ingredient_id=ing.id,
+                        ingredient_name=ing.name,
+                        movement_type="ORDER_VOID",
+                        quantity_change=restore_dec,
+                        unit=ing.purchase_unit,
+                        balance_before=balance_before,
+                        balance_after=balance_after,
+                        reference_code=f"VOID-#{order.order_number}",
+                        actor_role=actor_role,
+                        note=f"คืนสต็อกจากการยกเลิกบิล: {clean_reason}",
+                    )
+                )
+                restored_summary.append(
+                    {
+                        "ingredientId": ing.id,
+                        "name": ing.name,
+                        "restoredAmount": float(restore_dec),
+                        "unit": ing.purchase_unit,
+                        "newStock": float(balance_after),
+                    }
+                )
+
+            for oi in order_items:
+                rec = recipe_map.get(oi.recipe_id)
+                if rec:
+                    rec.units_sold_monthly = max(
+                        0, int(rec.units_sold_monthly) - int(oi.quantity)
+                    )
+
+            order.status = "CANCELLED"
+            order.kds_status = "SERVED"
+            db.commit()
+            db.refresh(order)
+        except Exception:
+            db.rollback()
+            raise
+
+        refreshed = (
+            db.query(Order)
+            .options(joinedload(Order.items))
+            .filter(Order.id == order.id)
+            .first()
+        )
+        return {
+            "order": cls.serialize_order(refreshed or order),
+            "restoredItems": restored_summary,
+            "kdsTicketId": f"kds_{order.id[:8]}",
+            "orderNumber": order.order_number,
+        }
+
+    @classmethod
     def list_kds_tickets(cls, db: Session, limit: int = 50) -> list[dict[str, Any]]:
         orders = (
             db.query(Order)
             .options(joinedload(Order.items).joinedload(OrderItem.recipe))
+            .filter(Order.status != "CANCELLED")
             .order_by(Order.created_at.desc())
             .limit(limit)
             .all()

@@ -4,10 +4,12 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
+from app.auth import AuthUser, require_roles
 from app.database import get_db
 from app.models import Ingredient, OrderItem, Recipe, RecipeIngredient, SalesLog
 from app.schemas import RecipeCreate, RecipeIngredientInput, RecipeUpdate
 from app.services.calculator_service import CalculatorService
+from app.services.websocket_manager import ws_manager
 
 router = APIRouter(prefix="/api/recipes", tags=["Recipes & Live Costing"])
 
@@ -68,7 +70,11 @@ def get_recipe(recipe_id: str, db: Session = Depends(get_db)):
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-def create_recipe(payload: RecipeCreate, db: Session = Depends(get_db)):
+async def create_recipe(
+    payload: RecipeCreate,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(require_roles("manager")),
+):
     recipe = Recipe(
         name=payload.name.strip(),
         category=payload.category.strip(),
@@ -93,12 +99,19 @@ def create_recipe(payload: RecipeCreate, db: Session = Depends(get_db)):
     db.commit()
 
     breakdown = CalculatorService.get_recipe_cost_breakdown(db, recipe.id)
+    await ws_manager.broadcast(
+        "STOCK_UPDATED",
+        {"action": "RECIPE_CREATED", "recipeId": recipe.id, "actorRole": user.actor_label},
+    )
     return {"success": True, "data": breakdown}
 
 
 @router.put("/{recipe_id}")
-def update_recipe(
-    recipe_id: str, payload: RecipeUpdate, db: Session = Depends(get_db)
+async def update_recipe(
+    recipe_id: str,
+    payload: RecipeUpdate,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(require_roles("manager")),
 ):
     recipe = db.query(Recipe).filter(Recipe.id == recipe_id).first()
     if not recipe:
@@ -123,11 +136,19 @@ def update_recipe(
 
     db.commit()
     breakdown = CalculatorService.get_recipe_cost_breakdown(db, recipe.id)
+    await ws_manager.broadcast(
+        "STOCK_UPDATED",
+        {"action": "RECIPE_UPDATED", "recipeId": recipe.id, "actorRole": user.actor_label},
+    )
     return {"success": True, "data": breakdown}
 
 
 @router.delete("/{recipe_id}")
-def delete_recipe(recipe_id: str, db: Session = Depends(get_db)):
+async def delete_recipe(
+    recipe_id: str,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(require_roles("manager")),
+):
     recipe = db.query(Recipe).filter(Recipe.id == recipe_id).first()
     if not recipe:
         raise HTTPException(status_code=404, detail="Recipe not found")
@@ -141,4 +162,8 @@ def delete_recipe(recipe_id: str, db: Session = Depends(get_db)):
         )
     db.delete(recipe)
     db.commit()
+    await ws_manager.broadcast(
+        "STOCK_UPDATED",
+        {"action": "RECIPE_DELETED", "recipeId": recipe_id, "actorRole": user.actor_label},
+    )
     return {"success": True, "deletedId": recipe_id}

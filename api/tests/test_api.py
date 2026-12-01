@@ -17,6 +17,12 @@ from app.utils.unit_converter import UnitConverter  # noqa: E402
 @pytest.fixture(scope="module")
 def client():
     with TestClient(app) as test_client:
+        login_res = test_client.post(
+            "/api/auth/login", json={"role": "manager", "pin": "1234"}
+        )
+        assert login_res.status_code == 200
+        token = login_res.json()["accessToken"]
+        test_client.headers.update({"Authorization": f"Bearer {token}"})
         yield test_client
 
 
@@ -600,3 +606,226 @@ def test_stock_movements_audit_ledger_and_waste_logging(client: TestClient):
         db.rollback()
     finally:
         db.close()
+
+
+def test_jwt_auth_and_rbac_enforcement():
+    with TestClient(app) as anon:
+        # 1. Missing token blocked with 401 on protected mutations
+        assert (
+            anon.post(
+                "/api/ingredients",
+                json={
+                    "name": "Blocked Item",
+                    "purchasePrice": 100,
+                    "purchaseQuantity": 1,
+                    "purchaseUnit": "kg",
+                },
+            ).status_code
+            == 401
+        )
+        assert (
+            anon.patch(
+                "/api/analytics/kds-tickets/ORD-7801/status",
+                json={"status": "READY"},
+            ).status_code
+            == 401
+        )
+
+        # 2. Wrong PIN rejected with 401
+        bad_login = anon.post(
+            "/api/auth/login", json={"role": "manager", "pin": "9999"}
+        )
+        assert bad_login.status_code == 401
+
+        # 3. Cashier JWT can verify /me, but gets 403 on manager & kitchen routes
+        c_login = anon.post(
+            "/api/auth/login", json={"role": "cashier", "pin": "2222"}
+        )
+        assert c_login.status_code == 200
+        c_headers = {"Authorization": f"Bearer {c_login.json()['accessToken']}"}
+
+        me_res = anon.get("/api/auth/me", headers=c_headers)
+        assert me_res.status_code == 200
+        assert me_res.json()["user"]["role"] == "cashier"
+
+        assert (
+            anon.delete("/api/ingredients/ing_1", headers=c_headers).status_code == 403
+        )
+        assert (
+            anon.patch(
+                "/api/analytics/kds-tickets/ORD-7801/status",
+                json={"status": "READY"},
+                headers=c_headers,
+            ).status_code
+            == 403
+        )
+
+        # 4. Kitchen JWT can update KDS status, but gets 403 on POS orders & ingredients
+        k_login = anon.post(
+            "/api/auth/login", json={"role": "kitchen", "pin": "3333"}
+        )
+        assert k_login.status_code == 200
+        k_headers = {"Authorization": f"Bearer {k_login.json()['accessToken']}"}
+
+        assert (
+            anon.post(
+                "/api/orders",
+                json={
+                    "tableNumber": "โต๊ะ 01",
+                    "items": [{"recipeId": "rec_1", "quantity": 1}],
+                },
+                headers=k_headers,
+            ).status_code
+            == 403
+        )
+        assert (
+            anon.patch(
+                "/api/analytics/kds-tickets/ORD-7803/status",
+                json={"status": "READY", "orderNumber": "ORD-7803"},
+                headers=k_headers,
+            ).status_code
+            == 200
+        )
+
+
+def test_void_order_compensating_transaction_and_ws_broadcast(client: TestClient):
+    ings_before = {
+        i["id"]: i["currentStock"]
+        for i in client.get("/api/ingredients").json()["data"]
+    }
+    salmon_before = ings_before["ing_1"]
+
+    ord_res = client.post(
+        "/api/orders",
+        json={
+            "tableNumber": "โต๊ะ 07",
+            "orderType": "ทานที่ร้าน (Dine-In)",
+            "items": [{"recipeId": "rec_1", "quantity": 1}],
+        },
+    )
+    assert ord_res.status_code == 201
+    order_id = ord_res.json()["data"]["id"]
+    order_num = ord_res.json()["data"]["orderNumber"]
+
+    ings_after_order = {
+        i["id"]: i["currentStock"]
+        for i in client.get("/api/ingredients").json()["data"]
+    }
+    assert ings_after_order["ing_1"] == pytest.approx(salmon_before - 0.18, abs=0.01)
+
+    with client.websocket_connect("/ws") as ws:
+        assert ws.receive_json()["event"] == "CONNECTED"
+        assert ws.receive_json()["event"] == "INITIAL_STATE"
+
+        void_res = client.post(
+            f"/api/orders/{order_id}/void",
+            json={"reason": "ทดสอบยกเลิกบิลคืนสต็อก"},
+        )
+        assert void_res.status_code == 200
+        v_body = void_res.json()
+        assert v_body["data"]["status"] == "CANCELLED"
+        assert any(it["ingredientId"] == "ing_1" for it in v_body["restoredItems"])
+
+        ev1 = ws.receive_json()
+        ev2 = ws.receive_json()
+        assert {ev1["event"], ev2["event"]} == {"ORDER_VOIDED", "STOCK_UPDATED"}
+
+    ings_after_void = {
+        i["id"]: i["currentStock"]
+        for i in client.get("/api/ingredients").json()["data"]
+    }
+    assert ings_after_void["ing_1"] == pytest.approx(salmon_before, abs=0.01)
+
+    void_logs = client.get(
+        f"/api/ingredients/movements?movement_type=ORDER_VOID&search={order_num}"
+    ).json()["data"]
+    assert len(void_logs) >= 1
+    assert all(m["referenceCode"] == f"VOID-#{order_num}" for m in void_logs)
+    assert all(m["quantityChange"] > 0 for m in void_logs)
+
+    # Double-void must be blocked with 400
+    assert (
+        client.post(f"/api/orders/{order_id}/void", json={"reason": "ซ้ำ"}).status_code
+        == 400
+    )
+
+    # Voided order must not appear in active KDS tickets
+    kds_nums = {
+        t["orderNumber"]
+        for t in client.get("/api/analytics/kds-tickets").json()["data"]
+    }
+    assert order_num not in kds_nums
+
+
+def test_smart_auto_po_and_atomic_batch_receive_with_ws_sync(client: TestClient):
+    po_res = client.get("/api/ingredients/auto-po")
+    assert po_res.status_code == 200
+    po_data = po_res.json()["data"]
+    assert po_data["supplierCount"] >= 1
+    assert po_data["totalItems"] >= 1
+    assert po_data["grandTotalCost"] > 0
+
+    a = client.post(
+        "/api/ingredients",
+        json={
+            "name": "Auto-PO Batch Item A",
+            "category": "Specialty",
+            "purchasePrice": 300.0,
+            "purchaseQuantity": 1.0,
+            "purchaseUnit": "kg",
+            "currentStock": 2.0,
+            "minStockAlert": 5.0,
+            "supplier": "Batch Supplier Co.",
+        },
+    ).json()["data"]
+    b = client.post(
+        "/api/ingredients",
+        json={
+            "name": "Auto-PO Batch Item B",
+            "category": "Specialty",
+            "purchasePrice": 200.0,
+            "purchaseQuantity": 1.0,
+            "purchaseUnit": "L",
+            "currentStock": 1.5,
+            "minStockAlert": 5.0,
+            "supplier": "Batch Supplier Co.",
+        },
+    ).json()["data"]
+
+    with client.websocket_connect("/ws") as ws:
+        assert ws.receive_json()["event"] == "CONNECTED"
+        assert ws.receive_json()["event"] == "INITIAL_STATE"
+
+        rec_res = client.post(
+            "/api/ingredients/purchase-orders/receive",
+            json={
+                "poNumber": "PO-TEST-BATCH-99",
+                "supplier": "Batch Supplier Co.",
+                "note": "รับสินค้าทดสอบ Batch PO",
+                "items": [
+                    {"ingredientId": a["id"], "amount": 8.0},
+                    {"ingredientId": b["id"], "amount": 4.5},
+                ],
+            },
+        )
+        assert rec_res.status_code == 200
+        rec_data = rec_res.json()["data"]
+        assert rec_data["poNumber"] == "PO-TEST-BATCH-99"
+        assert rec_data["receivedCount"] == 2
+
+        by_id = {ing["id"]: ing for ing in rec_data["ingredients"]}
+        assert by_id[a["id"]]["currentStock"] == 10.0
+        assert by_id[b["id"]]["currentStock"] == 6.0
+
+        ws_ev = ws.receive_json()
+        assert ws_ev["event"] == "STOCK_UPDATED"
+        assert ws_ev["data"]["action"] == "AUTO_PO_RECEIVED"
+        assert ws_ev["data"]["poNumber"] == "PO-TEST-BATCH-99"
+
+    po_logs = client.get(
+        "/api/ingredients/movements?movement_type=RESTOCK&search=PO-TEST-BATCH-99"
+    ).json()["data"]
+    assert len(po_logs) == 2
+
+    assert client.delete(f"/api/ingredients/{a['id']}").status_code == 200
+    assert client.delete(f"/api/ingredients/{b['id']}").status_code == 200

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -14,12 +14,15 @@ import {
   AlertOctagon,
   AlertTriangle,
   CheckCircle2,
+  ClipboardList,
   Cpu,
   RefreshCw,
   ShoppingBasket,
   Sparkles,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { AutoPoModal } from "@/components/AutoPoModal";
+import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import { formatCurrency } from "@/lib/formatters";
 import type { ForecastSummary, IngredientForecast } from "@/types";
@@ -27,27 +30,33 @@ import type { ForecastSummary, IngredientForecast } from "@/types";
 const DAY_LABELS = ["จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส.", "อา."];
 
 export default function ForecastPage() {
+  const { stockSyncVersion, refreshCatalog, showToast } = useApp();
   const [data, setData] = useState<ForecastSummary | null>(null);
   const [riskFilter, setRiskFilter] = useState<"ALL" | "CRITICAL" | "WARNING" | "SAFE">("ALL");
   const [selectedItem, setSelectedItem] = useState<IngredientForecast | null>(null);
+  const [autoPoOpen, setAutoPoOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const loadForecast = async () => {
+  const loadForecast = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.getForecast();
       setData(res);
-      if (res.items.length > 0 && !selectedItem) {
-        setSelectedItem(res.items[0]);
-      }
+      setSelectedItem((prev) =>
+        prev
+          ? res.items.find((i) => i.ingredientId === prev.ingredientId) ||
+            res.items[0] ||
+            null
+          : res.items[0] || null
+      );
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     void loadForecast();
-  }, []);
+  }, [loadForecast, stockSyncVersion]);
 
   const filteredItems =
     data?.items.filter((i) => riskFilter === "ALL" || i.riskLevel === riskFilter) || [];
@@ -77,10 +86,19 @@ export default function ForecastPage() {
               {data?.engine || "กำลังวิเคราะห์ความเร็วการบริโภค อายุเก็บรักษา และพยากรณ์ 7 วันข้างหน้า"}
             </p>
           </div>
-          <button onClick={loadForecast} className="btn-ghost text-xs">
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-            คำนวณใหม่
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button onClick={() => void loadForecast()} className="btn-ghost text-xs">
+              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+              คำนวณใหม่
+            </button>
+            <button
+              onClick={() => setAutoPoOpen(true)}
+              className="btn-primary text-xs"
+            >
+              <ClipboardList className="h-4 w-4" />
+              สร้างใบสั่งซื้อ (Smart Auto-PO)
+            </button>
+          </div>
         </div>
 
         {/* KPI Cards */}
@@ -295,6 +313,16 @@ export default function ForecastPage() {
           })}
         </div>
       </div>
+
+      <AutoPoModal
+        open={autoPoOpen}
+        onClose={() => setAutoPoOpen(false)}
+        onReceived={async (msg) => {
+          showToast(msg, "success");
+          await Promise.all([refreshCatalog(), loadForecast()]);
+        }}
+        onError={(msg) => showToast(msg, "danger")}
+      />
     </AppShell>
   );
 }

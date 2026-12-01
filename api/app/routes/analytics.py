@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.auth import AuthUser, require_roles
 from app.database import get_db
 from app.schemas import KdsStatusUpdate, SimulationRequest
 from app.services.calculator_service import CalculatorService
@@ -42,6 +43,7 @@ async def update_kds_ticket_status(
     ticket_id: str,
     payload: KdsStatusUpdate,
     db: Session = Depends(get_db),
+    _user: AuthUser = Depends(require_roles("manager", "kitchen")),
 ):
     updated = OrdersService.update_kds_status(
         db=db,

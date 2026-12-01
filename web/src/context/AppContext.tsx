@@ -8,15 +8,21 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { api, WS_BASE_URL } from "@/lib/api";
+import {
+  api,
+  clearAuthToken,
+  getAuthToken,
+  WS_BASE_URL,
+} from "@/lib/api";
 import { playKitchenChime } from "@/lib/formatters";
-import type {
-  HealthStatus,
-  Ingredient,
-  KdsStatus,
-  KdsTicket,
-  Recipe,
-  UserRole,
+import {
+  ROLE_META,
+  type HealthStatus,
+  type Ingredient,
+  type KdsStatus,
+  type KdsTicket,
+  type Recipe,
+  type UserRole,
 } from "@/types";
 
 export interface ToastItem {
@@ -28,12 +34,15 @@ export interface ToastItem {
 interface AppContextValue {
   role: UserRole;
   isAuthenticated: boolean;
+  authVerified: boolean;
   setRole: (role: UserRole) => void;
   loginAsRole: (role: UserRole) => void;
+  authenticateRole: (role: UserRole, pin: string) => Promise<boolean>;
   logout: () => void;
 
   health: HealthStatus | null;
   wsStatus: "connected" | "connecting" | "offline";
+  stockSyncVersion: number;
   ingredients: Ingredient[];
   recipes: Recipe[];
   tickets: KdsTicket[];
@@ -61,8 +70,12 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [role, setRoleState] = useState<UserRole>("manager");
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [authVerified, setAuthVerified] = useState<boolean>(false);
   const [health, setHealth] = useState<HealthStatus | null>(null);
-  const [wsStatus, setWsStatus] = useState<"connected" | "connecting" | "offline">("connecting");
+  const [wsStatus, setWsStatus] = useState<
+    "connected" | "connecting" | "offline"
+  >("connecting");
+  const [stockSyncVersion, setStockSyncVersion] = useState<number>(0);
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [tickets, setTickets] = useState<KdsTicket[]>([]);
@@ -95,43 +108,114 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Restore role from localStorage
-  useEffect(() => {
-    try {
-      const savedRole = localStorage.getItem("menueng_role") as UserRole | null;
-      const savedAuth = localStorage.getItem("menueng_auth");
-      if (savedRole && ["manager", "cashier", "kitchen"].includes(savedRole)) {
-        setRoleState(savedRole);
-      }
-      if (savedAuth === "1") {
+  const authenticateRole = useCallback(
+    async (targetRole: UserRole, pin: string): Promise<boolean> => {
+      try {
+        const res = await api.login(targetRole, pin);
+        setRoleState(res.user.role);
         setIsAuthenticated(true);
+        setAuthVerified(true);
+        try {
+          localStorage.setItem("menueng_role", res.user.role);
+          localStorage.setItem("menueng_auth", "1");
+        } catch {
+          // ignore storage errors
+        }
+        return true;
+      } catch {
+        return false;
       }
-    } catch {
-      // ignore storage errors
-    }
+    },
+    []
+  );
+
+  // Restore role & verify/bootstrap JWT token on startup
+  useEffect(() => {
+    let active = true;
+    const bootstrapAuth = async () => {
+      let initialRole: UserRole = "manager";
+      try {
+        const savedRole = localStorage.getItem(
+          "menueng_role"
+        ) as UserRole | null;
+        const savedAuth = localStorage.getItem("menueng_auth");
+        if (savedRole && ["manager", "cashier", "kitchen"].includes(savedRole)) {
+          initialRole = savedRole;
+          if (active) setRoleState(savedRole);
+        }
+        if (savedAuth === "1" && active) {
+          setIsAuthenticated(true);
+        }
+      } catch {
+        // ignore storage errors
+      }
+
+      const existingToken = getAuthToken();
+      if (existingToken) {
+        try {
+          const user = await api.getMe();
+          if (active) {
+            setRoleState(user.role);
+            setAuthVerified(true);
+          }
+          return;
+        } catch {
+          clearAuthToken();
+        }
+      }
+
+      // Bootstrap signed demo JWT matching the active role so live demos work seamlessly
+      try {
+        await api.login(initialRole, ROLE_META[initialRole].pinCode);
+        if (active) setAuthVerified(true);
+      } catch {
+        if (active) setAuthVerified(false);
+      }
+    };
+
+    void bootstrapAuth();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const setRole = useCallback((newRole: UserRole) => {
-    setRoleState(newRole);
-    try {
-      localStorage.setItem("menueng_role", newRole);
-    } catch {}
-  }, []);
+  const setRole = useCallback(
+    (newRole: UserRole) => {
+      setRoleState(newRole);
+      try {
+        localStorage.setItem("menueng_role", newRole);
+      } catch {
+        // ignore storage errors
+      }
+      void authenticateRole(newRole, ROLE_META[newRole].pinCode);
+    },
+    [authenticateRole]
+  );
 
-  const loginAsRole = useCallback((newRole: UserRole) => {
-    setRoleState(newRole);
-    setIsAuthenticated(true);
-    try {
-      localStorage.setItem("menueng_role", newRole);
-      localStorage.setItem("menueng_auth", "1");
-    } catch {}
-  }, []);
+  const loginAsRole = useCallback(
+    (newRole: UserRole) => {
+      setRoleState(newRole);
+      setIsAuthenticated(true);
+      try {
+        localStorage.setItem("menueng_role", newRole);
+        localStorage.setItem("menueng_auth", "1");
+      } catch {
+        // ignore storage errors
+      }
+      void authenticateRole(newRole, ROLE_META[newRole].pinCode);
+    },
+    [authenticateRole]
+  );
 
   const logout = useCallback(() => {
     setIsAuthenticated(false);
+    setAuthVerified(false);
+    clearAuthToken();
     try {
       localStorage.removeItem("menueng_auth");
-    } catch {}
+    } catch {
+      // ignore storage errors
+    }
   }, []);
 
   const refreshCatalog = useCallback(async () => {
@@ -159,7 +243,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(healthInterval);
   }, [refreshCatalog]);
 
-  // Real-Time WebSocket Hub connection with auto-reconnect
+  // Real-Time WebSocket Hub connection (KDS + Live Stock Sync + Order Void)
   useEffect(() => {
     let isMounted = true;
 
@@ -199,9 +283,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 }
                 return [incoming, ...prev];
               });
-              // Refresh stock counts on all open tabs when a new order arrives
               api.getIngredients().then(setIngredients).catch(() => {});
               api.getRecipes().then(setRecipes).catch(() => {});
+              setStockSyncVersion((v) => v + 1);
             } else if (msg.event === "ORDER_STATUS_CHANGED" && msg.data) {
               const { id, orderNumber, status } = msg.data as {
                 id?: string;
@@ -220,6 +304,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               if (status === "READY" && soundEnabledRef.current) {
                 playKitchenChime();
               }
+            } else if (msg.event === "ORDER_VOIDED" && msg.data) {
+              const { id, orderId, orderNumber } = msg.data as {
+                id?: string;
+                orderId?: string;
+                orderNumber?: string;
+              };
+              setTickets((prev) =>
+                prev.filter(
+                  (t) =>
+                    t.id !== id &&
+                    t.orderId !== orderId &&
+                    t.orderNumber !== orderNumber
+                )
+              );
+              api.getIngredients().then(setIngredients).catch(() => {});
+              api.getRecipes().then(setRecipes).catch(() => {});
+              setStockSyncVersion((v) => v + 1);
+            } else if (msg.event === "STOCK_UPDATED") {
+              api.getIngredients().then(setIngredients).catch(() => {});
+              api.getRecipes().then(setRecipes).catch(() => {});
+              setStockSyncVersion((v) => v + 1);
             }
           } catch {
             // ignore non-JSON messages
@@ -261,7 +366,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateTicketStatus = useCallback(
     async (ticketId: string, status: KdsStatus, orderNumber?: string) => {
-      // Optimistic local update
       setTickets((prev) =>
         prev.map((t) =>
           t.id === ticketId || (orderNumber && t.orderNumber === orderNumber)
@@ -272,7 +376,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         await api.updateKdsStatus(ticketId, status, orderNumber);
       } catch {
-        // Fallback: broadcast over WebSocket directly
         if (wsRef.current?.readyState === WebSocket.OPEN) {
           wsRef.current.send(
             JSON.stringify({
@@ -291,11 +394,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       value={{
         role,
         isAuthenticated,
+        authVerified,
         setRole,
         loginAsRole,
+        authenticateRole,
         logout,
         health,
         wsStatus,
+        stockSyncVersion,
         ingredients,
         recipes,
         tickets,

@@ -25,9 +25,11 @@ flowchart LR
     end
 
     subgraph Backend["Backend — Python FastAPI (Port 8000)"]
-        ROUTES["REST Routers<br/>ingredients • recipes • orders • analytics"]
-        WS["Native Async WebSocket Hub (/ws)<br/>KDS & TV Live Broadcast"]
-        SERVICES["Domain Services<br/>IngredientsService • OrdersService<br/>CalculatorService • ForecastService (NumPy)<br/>SimulationService"]
+        AUTH["HS256 JWT Auth + RBAC Guard<br/>manager • cashier • kitchen"]
+        ROUTES["REST Routers<br/>auth • ingredients • recipes • orders • analytics"]
+        WS["Native Async WebSocket Hub (/ws)<br/>KDS • TV • STOCK_UPDATED • ORDER_VOIDED"]
+        SERVICES["Domain Services<br/>IngredientsService (Auto-PO) • OrdersService (Void)<br/>CalculatorService • ForecastService (NumPy)<br/>SimulationService"]
+        ROUTES --> AUTH
         ROUTES --> SERVICES
         ROUTES --> WS
     end
@@ -121,7 +123,7 @@ erDiagram
         varchar id PK
         varchar ingredient_id FK "nullable (SET NULL)"
         varchar ingredient_name
-        varchar movement_type "RESTOCK | ORDER_DEDUCT | ADJUSTMENT | WASTE | INITIAL"
+        varchar movement_type "RESTOCK | ORDER_DEDUCT | ORDER_VOID | ADJUSTMENT | WASTE | INITIAL"
         numeric quantity_change "NUMERIC(12,2)"
         varchar unit
         numeric balance_before "NUMERIC(12,2)"
@@ -138,7 +140,10 @@ erDiagram
 - **10+ Database-Level `CHECK` Constraints**: บังคับกฎธุรกิจที่ระดับ PostgreSQL โดยตรง (`current_stock >= 0`, `yield_percent > 0 AND yield_percent <= 100`, `kds_status IN (...)`, `movement_type IN (...)`)
 - **Fixed-Point Financial Precision (`NUMERIC` / `Decimal`)**: คอลัมน์เงินและสต็อกทั้งหมดใช้ `NUMERIC(12,2)` / `NUMERIC(12,3)` / `NUMERIC(12,6)` คู่กับ Python `Decimal` ไม่มีปัญหาทศนิยมคลาดเคลื่อนแบบ Binary Float
 - **Persistent KDS State + Startup Hydration**: สถานะจอครัว (`orders.kds_status`) และหมายเหตุอาหาร (`order_items.note`) เก็บลง PostgreSQL และ hydrate เข้า WebSocket Hub อัตโนมัติทุกครั้งที่รีสตาร์ทเซิร์ฟเวอร์
-- **Immutable Audit Ledger (`stock_movements`)**: บันทึกการรับเข้า (`RESTOCK`), ตัดสต็อกอัตโนมัติจาก POS (`ORDER_DEDUCT`), ปรับยอด (`ADJUSTMENT`), ตัดของเสีย (`WASTE`) และยอดตั้งต้น (`INITIAL`) โดยใช้ Foreign Key `ON DELETE SET NULL` เพื่อรักษาประวัติเดิมไว้แม้ลบวัตถุดิบหลัก
+- **Backend JWT Authentication & RBAC (`HS256` RFC 7519)**: ยืนยัน PIN ผ่าน `POST /api/auth/login` เพื่อออก Bearer Token ที่เซ็นชื่อด้วย `HMAC-SHA256` พร้อม Role Guard (`require_roles`) ป้องกันการยิง API ข้ามสิทธิ์ (`401`/`403`) และบันทึกตัวตนผู้ทำรายการ (`actor_role`) จาก JWT ลงใน `stock_movements`
+- **Compensating ACID Transaction (Void Order + คืนสต็อกตาม BOM)**: ยกเลิกบิลผ่าน `POST /api/orders/{id}/void` ล็อกแถวบิลและวัตถุดิบด้วย `FOR UPDATE` คืนสต็อกครบทุกตัว บันทึก `ORDER_VOID` และแจ้งถอดคิวออกจากจอครัว/ทีวีเรียลไทม์
+- **Real-Time Multi-Tab Stock & KDS Sync**: WebSocket `/ws` กระจายทั้ง `NEW_ORDER`, `ORDER_STATUS_CHANGED`, `ORDER_VOIDED` และ `STOCK_UPDATED` ทุกครั้งที่เติมสต็อก ตัดของเสีย รับใบ PO หรือยกเลิกบิล
+- **Immutable Audit Ledger (`stock_movements`)**: บันทึกการรับเข้า (`RESTOCK`), ตัดสต็อกอัตโนมัติจาก POS (`ORDER_DEDUCT`), คืนสต็อกจากการยกเลิกบิล (`ORDER_VOID`), ปรับยอด (`ADJUSTMENT`), ตัดของเสีย (`WASTE`) และยอดตั้งต้น (`INITIAL`) โดยใช้ Foreign Key `ON DELETE SET NULL` เพื่อรักษาประวัติเดิมไว้แม้ลบวัตถุดิบหลัก
 - **Composite & Partial Indexes**:
   - `ix_orders_status_created_at (status, created_at DESC)`
   - `ix_orders_kds_status_created_at (kds_status, created_at DESC)`
@@ -156,32 +161,35 @@ erDiagram
 | `/pos` | **Quick POS** รับออเดอร์พร้อมเช็กสต็อกแบบเรียลไทม์ + ตัด BOM อัตโนมัติ + Modal แจ้งวัตถุดิบไม่พอ | Manager, Cashier |
 | `/kds` | **Kitchen Display System (KDS)** จอคิวครัวเรียลไทม์ + คู่มือสเปกตักปรุง (`PortionGuideModal`) | Manager, Kitchen |
 | `/display` | **Big Screen TV Display** เรียกคิวลูกค้า / จุดเสิร์ฟพนักงาน / โหมดคู่ไฮบริด พร้อมเสียงกระดิ่ง Web Audio | All Roles (Public) |
-| `/orders` | ประวัติบิลขาย, ต้นทุน BOM รายบิล, กำไรขั้นต้น และ Food Cost % เฉลี่ยจริง | Manager, Cashier |
+| `/orders` | ประวัติบิลขาย, ต้นทุน BOM รายบิล, กำไรขั้นต้น และ **Void & คืนสต็อกอัตโนมัติ** (`VoidOrderModal`) | Manager, Cashier |
 | `/recipes` & `/recipes/builder` | คลังสูตรอาหาร **40 เมนู** + เครื่องมือสร้าง/แก้ไขสูตรคำนวณต้นทุนสดตาม Yield % | Manager |
-| `/ingredients` | คลังวัตถุดิบ **50 รายการ**, แจ้งเตือน Critical Low Stock, เติมสต็อกพร้อมเลข PO และหมายเหตุ | Manager |
-| `/stock-movements` | **Stock Audit Ledger** ประวัติเข้า-ออกคลัง, บันทึกของเสีย (`Log Waste`), กรอง/ค้นหา และ **Export CSV** (UTF-8 BOM) | Manager |
-| `/forecast` | **Python + NumPy AI Demand & Waste Forecast** พยากรณ์ความต้องการ 7 วันและแจ้งเตือนของเสี่ยงเน่าเสีย | Manager |
+| `/ingredients` | คลังวัตถุดิบ **50 รายการ**, แจ้งเตือน Critical Low Stock, เติมสต็อกพร้อมเลข PO และซิงก์สต็อกเรียลไทม์ | Manager |
+| `/stock-movements` | **Stock Audit Ledger** ประวัติเข้า-ออกคลัง (รวม `ORDER_VOID`), บันทึกของเสีย, กรอง/ค้นหา และ **Export CSV** | Manager |
+| `/forecast` | **Python + NumPy AI Forecast** + **Smart Auto-PO** (สร้างใบสั่งซื้อแยก Supplier, พิมพ์/PDF และ 1-Click รับของทั้งใบ) | Manager |
 | `/simulation` | **What-If Cost Simulation** จำลองผลกระทบเมื่อราคาวัตถุดิบปรับตัวขึ้น-ลงต่อกำไรทั้งร้าน | Manager |
 
 ---
 
 ## 🔌 API Endpoints Overview (FastAPI Swagger: `/docs`)
 
-| Method | Endpoint | คำอธิบาย |
-|---|---|---|
-| `GET` | `/api/health` | ตรวจสถานะ API, PostgreSQL driver และจำนวน WebSocket clients |
-| `GET` / `POST` | `/api/ingredients` | รายการวัตถุดิบทั้งหมด / เพิ่มวัตถุดิบใหม่ (+ บันทึก `INITIAL` audit log) |
-| `PUT` / `DELETE` | `/api/ingredients/{id}` | แก้ไขวัตถุดิบ (+ บันทึก `ADJUSTMENT` เมื่อยอดเปลี่ยน) / ลบวัตถุดิบ |
-| `PATCH` | `/api/ingredients/{id}/restock` | เติมสต็อกแบบ `FOR UPDATE` + บันทึก `RESTOCK` audit log |
-| `POST` | `/api/ingredients/{id}/waste` | บันทึกของเสียแบบ `FOR UPDATE` (บล็อก 400 ถ้าเกินสต็อก) + บันทึก `WASTE` |
-| `GET` | `/api/ingredients/movements` | ดึงประวัติ `stock_movements` (กรองตาม `movement_type`, `ingredient_id`, `search`) |
-| `GET` / `POST` / `PUT` / `DELETE` | `/api/recipes` (`/{id}`) | จัดการสูตรอาหาร BOM พร้อมคำนวณต้นทุนและจำนวนจานที่ทำได้สูงสุด |
-| `GET` / `POST` | `/api/orders` | ดูประวัติบิลขาย / สร้างออเดอร์ตัดสต็อก BOM แบบ Atomic + Broadcast KDS |
-| `GET` | `/api/analytics/menu-matrix` | คำนวณ Kasavana & Smith Menu Engineering Matrix |
-| `GET` | `/api/analytics/forecast` | พยากรณ์ความต้องการ 7 วันและความเสี่ยงของเสียด้วย NumPy |
-| `POST` | `/api/analytics/simulate` | จำลองผลกระทบราคาวัตถุดิบ (What-If Simulation) |
-| `GET` / `PATCH` | `/api/analytics/kds-tickets` (`/{id}/status`) | ดึงคิวครัวจาก PostgreSQL / อัปเดตสถานะ `COOKING → READY → SERVED` |
-| `WS` | `/ws` | Real-Time WebSocket Hub สำหรับซิงก์จอ POS, KDS และ TV Display |
+| Method | Endpoint | สิทธิ์ (RBAC) | คำอธิบาย |
+|---|---|---|---|
+| `GET` | `/api/health` | Public | ตรวจสถานะ API, PostgreSQL driver และจำนวน WebSocket clients |
+| `POST` / `GET` | `/api/auth/login`, `/api/auth/me` | Public / JWT | ยืนยัน PIN ออก **HS256 JWT Token** / ตรวจสอบสิทธิ์ปัจจุบัน |
+| `GET` / `POST` | `/api/ingredients` | Public / Manager | รายการวัตถุดิบ / เพิ่มวัตถุดิบใหม่ (+ `INITIAL` audit + WS `STOCK_UPDATED`) |
+| `PUT` / `DELETE` | `/api/ingredients/{id}` | Manager | แก้ไขวัตถุดิบ (+ `ADJUSTMENT` audit) / ลบวัตถุดิบ |
+| `PATCH` | `/api/ingredients/{id}/restock` | Manager | เติมสต็อกแบบ `FOR UPDATE` + บันทึก `RESTOCK` + WS `STOCK_UPDATED` |
+| `POST` | `/api/ingredients/{id}/waste` | Manager | บันทึกของเสียแบบ `FOR UPDATE` (บล็อก 400 ถ้าเกินสต็อก) + `WASTE` |
+| `GET` | `/api/ingredients/movements` | Public | ดึงประวัติ `stock_movements` (กรอง `movement_type`, `ingredient_id`, `search`) |
+| `GET` / `POST` | `/api/ingredients/auto-po`, `/purchase-orders/receive` | Public / Manager | **Smart Auto-PO** แยกตามซัพพลายเออร์ / รับของทั้งใบแบบ Atomic Transaction |
+| `GET` / `POST` / `PUT` / `DELETE` | `/api/recipes` (`/{id}`) | Public / Manager | จัดการสูตรอาหาร BOM พร้อมคำนวณต้นทุนและจำนวนจานที่ทำได้สูงสุด |
+| `GET` / `POST` | `/api/orders` | Public / Manager, Cashier | ประวัติบิลขาย / สร้างออเดอร์ตัดสต็อก BOM แบบ Atomic + Broadcast KDS |
+| `POST` | `/api/orders/{id}/void` | Manager, Cashier | **ยกเลิกบิล & คืนสต็อกตาม BOM** (Compensating Transaction) + `ORDER_VOID` |
+| `GET` | `/api/analytics/menu-matrix` | Public | คำนวณ Kasavana & Smith Menu Engineering Matrix |
+| `GET` | `/api/analytics/forecast` | Public | พยากรณ์ความต้องการ 7 วันและความเสี่ยงของเสียด้วย NumPy |
+| `POST` | `/api/analytics/simulate` | Public | จำลองผลกระทบราคาวัตถุดิบ (What-If Simulation) |
+| `GET` / `PATCH` | `/api/analytics/kds-tickets` (`/{id}/status`) | Public / Manager, Kitchen | ดึงคิวครัวจาก PostgreSQL / อัปเดตสถานะ `COOKING → READY → SERVED` |
+| `WS` | `/ws` | Public | Real-Time WebSocket Hub (`NEW_ORDER`, `ORDER_STATUS_CHANGED`, `ORDER_VOIDED`, `STOCK_UPDATED`) |
 
 ---
 
@@ -242,7 +250,7 @@ npm run dev
 ## 🧪 ชุดทดสอบ (Verification & CI)
 
 ```powershell
-# Backend Unit & Integration Tests (14 tests: BOM, FOR UPDATE, CHECK constraints, KDS persistence, NUMERIC, Stock Audit)
+# Backend Unit & Integration Tests (17 tests: JWT RBAC, BOM, FOR UPDATE, Void Compensating Tx, Auto-PO, WS Stock Sync, CHECK constraints, KDS, NUMERIC, Stock Audit)
 cd api; .\.venv\Scripts\pytest.exe -v
 
 # Frontend TypeScript Strict Check (0 any) & Production Build

@@ -1,4 +1,7 @@
 import type {
+  AuthLoginResponse,
+  AuthUserInfo,
+  AutoPoSummary,
   ForecastSummary,
   HealthStatus,
   Ingredient,
@@ -12,6 +15,8 @@ import type {
   StockMovement,
   StockMovementSummary,
   StockMovementType,
+  UserRole,
+  VoidOrderRestoredItem,
 } from "@/types";
 
 export const API_BASE_URL =
@@ -20,6 +25,35 @@ export const API_BASE_URL =
 export const WS_BASE_URL =
   process.env.NEXT_PUBLIC_WS_URL ||
   API_BASE_URL.replace(/^http/, "ws") + "/ws";
+
+const AUTH_TOKEN_KEY = "menueng_token";
+
+export function getAuthToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(AUTH_TOKEN_KEY, token);
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function clearAuthToken(): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export class InsufficientStockApiError extends Error {
   public readonly insufficientItems: InsufficientIngredientDetail[];
@@ -32,10 +66,12 @@ export class InsufficientStockApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getAuthToken();
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(init?.headers || {}),
     },
     cache: "no-store",
@@ -44,7 +80,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const body = await res.json().catch(() => ({}));
 
   if (!res.ok) {
-    if (body?.code === "INSUFFICIENT_STOCK" && Array.isArray(body?.insufficientItems)) {
+    if (
+      body?.code === "INSUFFICIENT_STOCK" &&
+      Array.isArray(body?.insufficientItems)
+    ) {
       throw new InsufficientStockApiError(
         body.error || "วัตถุดิบไม่เพียงพอสำหรับการตัดสต็อก",
         body.insufficientItems
@@ -58,7 +97,21 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   getHealth: () => request<HealthStatus>("/api/health"),
 
-  // Ingredients
+  // Authentication & JWT RBAC
+  login: async (role: UserRole, pin: string): Promise<AuthLoginResponse> => {
+    const res = await request<AuthLoginResponse>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ role, pin }),
+    });
+    setAuthToken(res.accessToken);
+    return res;
+  },
+  getMe: async (): Promise<AuthUserInfo> => {
+    const res = await request<{ user: AuthUserInfo }>("/api/auth/me");
+    return res.user;
+  },
+
+  // Ingredients & Inventory Audit
   getIngredients: async (): Promise<Ingredient[]> => {
     const res = await request<{ data: Ingredient[] }>("/api/ingredients");
     return res.data;
@@ -161,6 +214,36 @@ export const api = {
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return request(`/api/ingredients/movements${suffix}`);
   },
+  getAutoPurchaseOrders: async (): Promise<AutoPoSummary> => {
+    const res = await request<{ data: AutoPoSummary }>(
+      "/api/ingredients/auto-po"
+    );
+    return res.data;
+  },
+  receivePurchaseOrder: async (payload: {
+    poNumber: string;
+    supplier: string;
+    note?: string;
+    items: Array<{ ingredientId: string; amount: number }>;
+  }): Promise<{
+    poNumber: string;
+    receivedCount: number;
+    ingredients: Ingredient[];
+    movements: StockMovement[];
+  }> => {
+    const res = await request<{
+      data: {
+        poNumber: string;
+        receivedCount: number;
+        ingredients: Ingredient[];
+        movements: StockMovement[];
+      };
+    }>("/api/ingredients/purchase-orders/receive", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
   deleteIngredient: (id: string) =>
     request<{ success: boolean }>(`/api/ingredients/${id}`, {
       method: "DELETE",
@@ -211,7 +294,7 @@ export const api = {
       method: "DELETE",
     }),
 
-  // Orders & POS
+  // Orders, POS & Void Compensating Transaction
   getOrders: async (): Promise<{
     data: OrderRecord[];
     summary: {
@@ -219,6 +302,8 @@ export const api = {
       totalCost: number;
       totalProfit: number;
       averageFoodCostPct: number;
+      activeCount?: number;
+      cancelledCount?: number;
     };
   }> => {
     return request("/api/orders");
@@ -231,6 +316,18 @@ export const api = {
     return request("/api/orders", {
       method: "POST",
       body: JSON.stringify(payload),
+    });
+  },
+  voidOrder: async (
+    orderId: string,
+    reason: string
+  ): Promise<{
+    data: OrderRecord;
+    restoredItems: VoidOrderRestoredItem[];
+  }> => {
+    return request(`/api/orders/${encodeURIComponent(orderId)}/void`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
     });
   },
 
@@ -261,7 +358,9 @@ export const api = {
     return res.data;
   },
   getKdsTickets: async (): Promise<KdsTicket[]> => {
-    const res = await request<{ data: KdsTicket[] }>("/api/analytics/kds-tickets");
+    const res = await request<{ data: KdsTicket[] }>(
+      "/api/analytics/kds-tickets"
+    );
     return res.data;
   },
   updateKdsStatus: async (

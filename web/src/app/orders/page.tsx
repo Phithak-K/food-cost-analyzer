@@ -1,47 +1,66 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
+  Ban,
   ChevronDown,
   ChevronUp,
   Percent,
   Receipt,
   RefreshCw,
+  RotateCcw,
   ShoppingBag,
   TrendingUp,
   Utensils,
   Wallet,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { VoidOrderModal } from "@/components/VoidOrderModal";
+import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import { formatCurrency, formatPercent, formatThaiTime } from "@/lib/formatters";
 import type { OrderRecord } from "@/types";
 
 export default function SalesHistoryPage() {
+  const { stockSyncVersion, refreshCatalog, showToast } = useApp();
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [summary, setSummary] = useState({
     totalRevenue: 0,
     totalCost: 0,
     totalProfit: 0,
     averageFoodCostPct: 0,
+    activeCount: 0,
+    cancelledCount: 0,
   });
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [voidTarget, setVoidTarget] = useState<OrderRecord | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const loadOrders = async () => {
+  const loadOrders = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.getOrders();
       setOrders(res.data);
-      setSummary(res.summary);
+      setSummary({
+        totalRevenue: res.summary.totalRevenue,
+        totalCost: res.summary.totalCost,
+        totalProfit: res.summary.totalProfit,
+        averageFoodCostPct: res.summary.averageFoodCostPct,
+        activeCount:
+          res.summary.activeCount ??
+          res.data.filter((o) => o.status !== "CANCELLED").length,
+        cancelledCount:
+          res.summary.cancelledCount ??
+          res.data.filter((o) => o.status === "CANCELLED").length,
+      });
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     void loadOrders();
-  }, []);
+  }, [loadOrders, stockSyncVersion]);
 
   return (
     <AppShell>
@@ -52,10 +71,10 @@ export default function SalesHistoryPage() {
               ประวัติการขายและกำไรต่อบิล (Sales History)
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">
-              บันทึกทุกออเดอร์ที่ยืนยันผ่าน Quick POS พร้อมคำนวณต้นทุน BOM และกำไรสุทธิรายบิล
+              บันทึกทุกออเดอร์จาก Quick POS พร้อมคำนวณต้นทุน BOM และรองรับการยกเลิกบิลคืนสต็อกอัตโนมัติ (Void)
             </p>
           </div>
-          <button onClick={loadOrders} className="btn-ghost text-xs">
+          <button onClick={() => void loadOrders()} className="btn-ghost text-xs">
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             รีเฟรชรายการ
           </button>
@@ -65,13 +84,21 @@ export default function SalesHistoryPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <div className="glass-card p-5">
             <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>ยอดขายรวมทั้งหมด</span>
+              <span>ยอดขายสุทธิ (ไม่รวมบิลยกเลิก)</span>
               <Wallet className="h-4 w-4 text-emerald-400" />
             </div>
             <p className="mt-2.5 text-2xl font-extrabold text-white">
               {formatCurrency(summary.totalRevenue)}
             </p>
-            <p className="text-[11px] text-slate-500 mt-1">{orders.length} บิลที่สำเร็จ</p>
+            <p className="text-[11px] text-slate-500 mt-1">
+              {summary.activeCount} บิลสำเร็จ
+              {summary.cancelledCount > 0 && (
+                <span className="text-rose-400">
+                  {" "}
+                  • ยกเลิก {summary.cancelledCount} บิล
+                </span>
+              )}
+            </p>
           </div>
 
           <div className="glass-card p-5">
@@ -113,56 +140,95 @@ export default function SalesHistoryPage() {
           {orders.map((order) => {
             const expanded = expandedId === order.id;
             const isTakeaway = order.orderType.includes("กลับบ้าน");
+            const isCancelled = order.status === "CANCELLED";
             return (
-              <div key={order.id} className="glass-card overflow-hidden">
-                <button
-                  onClick={() => setExpandedId(expanded ? null : order.id)}
-                  className="w-full px-5 py-4 flex flex-wrap items-center justify-between gap-4 hover:bg-white/[0.02] transition text-left"
-                >
-                  <div className="flex items-center gap-3.5">
-                    <span className="rounded-xl bg-slate-800 border border-white/10 px-3 py-1.5 text-sm font-extrabold text-white">
-                      #{order.orderNumber}
-                    </span>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold border ${
-                            isTakeaway
-                              ? "bg-sky-500/15 border-sky-500/35 text-sky-300"
-                              : "bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
-                          }`}
-                        >
-                          {isTakeaway ? (
-                            <ShoppingBag className="h-3 w-3" />
-                          ) : (
-                            <Utensils className="h-3 w-3" />
+              <div
+                key={order.id}
+                className={`glass-card overflow-hidden ${
+                  isCancelled ? "opacity-75 border-rose-500/25" : ""
+                }`}
+              >
+                <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-4 hover:bg-white/[0.02] transition">
+                  <button
+                    onClick={() => setExpandedId(expanded ? null : order.id)}
+                    className="flex-1 flex flex-wrap items-center justify-between gap-4 text-left"
+                  >
+                    <div className="flex items-center gap-3.5">
+                      <span
+                        className={`rounded-xl border px-3 py-1.5 text-sm font-extrabold ${
+                          isCancelled
+                            ? "bg-rose-500/15 border-rose-500/35 text-rose-300 line-through"
+                            : "bg-slate-800 border-white/10 text-white"
+                        }`}
+                      >
+                        #{order.orderNumber}
+                      </span>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold border ${
+                              isTakeaway
+                                ? "bg-sky-500/15 border-sky-500/35 text-sky-300"
+                                : "bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
+                            }`}
+                          >
+                            {isTakeaway ? (
+                              <ShoppingBag className="h-3 w-3" />
+                            ) : (
+                              <Utensils className="h-3 w-3" />
+                            )}
+                            {order.tableNumber}
+                          </span>
+                          {isCancelled && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 border border-rose-500/40 px-2.5 py-0.5 text-[10px] font-extrabold text-rose-300">
+                              <Ban className="h-3 w-3" /> ยกเลิกแล้ว (VOID + คืนสต็อก)
+                            </span>
                           )}
-                          {order.tableNumber}
-                        </span>
-                        <span className="text-xs text-slate-400">
-                          {formatThaiTime(order.createdAt)} • {order.items.length} เมนู
-                        </span>
+                          <span className="text-xs text-slate-400">
+                            {formatThaiTime(order.createdAt)} • {order.items.length} เมนู
+                          </span>
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-6">
-                    <div className="text-right">
-                      <p className="text-sm font-extrabold text-white">
-                        {formatCurrency(order.totalAmount)}
-                      </p>
-                      <p className="text-[11px] text-emerald-400 font-semibold">
-                        กำไร +{formatCurrency(order.totalProfit, 2)} (FC{" "}
-                        {order.foodCostPercentage.toFixed(1)}%)
-                      </p>
+                    <div className="flex items-center gap-5">
+                      <div className="text-right">
+                        <p
+                          className={`text-sm font-extrabold ${
+                            isCancelled ? "text-slate-400 line-through" : "text-white"
+                          }`}
+                        >
+                          {formatCurrency(order.totalAmount)}
+                        </p>
+                        <p
+                          className={`text-[11px] font-semibold ${
+                            isCancelled ? "text-rose-400" : "text-emerald-400"
+                          }`}
+                        >
+                          {isCancelled
+                            ? "คืนสต็อกวัตถุดิบแล้ว"
+                            : `กำไร +${formatCurrency(order.totalProfit, 2)} (FC ${order.foodCostPercentage.toFixed(1)}%)`}
+                        </p>
+                      </div>
+                      {expanded ? (
+                        <ChevronUp className="h-5 w-5 text-slate-400" />
+                      ) : (
+                        <ChevronDown className="h-5 w-5 text-slate-400" />
+                      )}
                     </div>
-                    {expanded ? (
-                      <ChevronUp className="h-5 w-5 text-slate-400" />
-                    ) : (
-                      <ChevronDown className="h-5 w-5 text-slate-400" />
-                    )}
-                  </div>
-                </button>
+                  </button>
+
+                  {!isCancelled && (
+                    <button
+                      type="button"
+                      onClick={() => setVoidTarget(order)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500/15 border border-rose-500/35 px-3 py-1.5 text-[11px] font-bold text-rose-300 hover:bg-rose-500/25 transition"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Void & คืนสต็อก
+                    </button>
+                  )}
+                </div>
 
                 {expanded && (
                   <div className="border-t border-white/10 bg-slate-950/50 px-5 py-4">
@@ -209,6 +275,19 @@ export default function SalesHistoryPage() {
           })}
         </div>
       </div>
+
+      <VoidOrderModal
+        order={voidTarget}
+        onClose={() => setVoidTarget(null)}
+        onSuccess={async (orderNum, restored) => {
+          showToast(
+            `ยกเลิกบิล #${orderNum} และคืนสต็อกวัตถุดิบ ${restored.length} รายการเรียบร้อย!`,
+            "success"
+          );
+          await Promise.all([loadOrders(), refreshCatalog()]);
+        }}
+        onError={(msg) => showToast(msg, "danger")}
+      />
     </AppShell>
   );
 }

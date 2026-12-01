@@ -72,6 +72,7 @@ export interface Ingredient {
 export type StockMovementType =
   | "RESTOCK"
   | "ORDER_DEDUCT"
+  | "ORDER_VOID"
   | "ADJUSTMENT"
   | "WASTE"
   | "INITIAL";
@@ -95,8 +96,62 @@ export interface StockMovementSummary {
   totalMovements: number;
   restockCount: number;
   orderDeductCount: number;
+  orderVoidCount: number;
   wasteCount: number;
   adjustmentCount: number;
+}
+
+export interface AutoPoItem {
+  ingredientId: string;
+  ingredientName: string;
+  category: string;
+  unit: string;
+  currentStock: number;
+  minStockAlert: number;
+  suggestedQty: number;
+  unitPrice: number;
+  estimatedCost: number;
+  riskLevel: "CRITICAL" | "WARNING" | "SAFE";
+  isCriticalStock: boolean;
+}
+
+export interface AutoPurchaseOrder {
+  poNumber: string;
+  supplier: string;
+  itemCount: number;
+  estimatedTotalCost: number;
+  criticalCount: number;
+  items: AutoPoItem[];
+}
+
+export interface AutoPoSummary {
+  generatedAt: string;
+  supplierCount: number;
+  totalItems: number;
+  grandTotalCost: number;
+  purchaseOrders: AutoPurchaseOrder[];
+}
+
+export interface AuthUserInfo {
+  role: UserRole;
+  label: string;
+  actorLabel: string;
+}
+
+export interface AuthLoginResponse {
+  success: boolean;
+  accessToken: string;
+  tokenType: string;
+  expiresIn: number;
+  user: AuthUserInfo;
+}
+
+export interface VoidOrderRestoredItem {
+  ingredientId: string;
+  name: string;
+  restoredAmount: number;
+  unit: string;
+  newStock: number;
 }
 
 export interface RecipeItemBreakdown {

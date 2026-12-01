@@ -56,6 +56,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const {
     role,
+    authVerified,
     setRole,
     health,
     wsStatus,
@@ -334,6 +335,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }}
               >
                 <span>{roleMeta.label}</span>
+                {authVerified && (
+                  <span className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider">
+                    JWT
+                  </span>
+                )}
               </button>
 
               {roleDropdownOpen && (

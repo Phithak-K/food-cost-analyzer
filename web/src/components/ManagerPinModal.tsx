@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Delete, ShieldCheck, Sparkles, X } from "lucide-react";
+import { useApp } from "@/context/AppContext";
 import { ROLE_META, type UserRole } from "@/types";
 
 interface Props {
@@ -17,31 +18,36 @@ export function ManagerPinModal({
   onClose,
   onSuccess,
 }: Props) {
+  const { authenticateRole } = useApp();
   const [pin, setPin] = useState("");
   const [error, setError] = useState(false);
+  const [verifying, setVerifying] = useState(false);
 
   if (!open) return null;
   const meta = ROLE_META[targetRole];
 
+  const verifyPinWithBackend = async (code: string) => {
+    setVerifying(true);
+    const ok = await authenticateRole(targetRole, code);
+    setVerifying(false);
+    if (ok) {
+      setPin("");
+      setError(false);
+      onSuccess();
+    } else {
+      setError(true);
+      setTimeout(() => setPin(""), 420);
+    }
+  };
+
   const handleDigit = (d: string) => {
-    if (pin.length >= 4) return;
+    if (pin.length >= 4 || verifying) return;
     const next = pin + d;
     setPin(next);
     setError(false);
 
     if (next.length === 4) {
-      if (next === meta.pinCode) {
-        setTimeout(() => {
-          setPin("");
-          setError(false);
-          onSuccess();
-        }, 120);
-      } else {
-        setError(true);
-        setTimeout(() => {
-          setPin("");
-        }, 420);
-      }
+      void verifyPinWithBackend(next);
     }
   };
 
@@ -62,7 +68,9 @@ export function ManagerPinModal({
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-white">ยืนยันรหัส PIN</h3>
+              <h3 className="text-base font-bold text-white">
+                ยืนยันรหัส PIN (JWT Auth)
+              </h3>
               <p className="text-xs text-slate-400">{meta.label}</p>
             </div>
           </div>
@@ -92,7 +100,7 @@ export function ManagerPinModal({
 
         {error && (
           <p className="text-center text-xs font-semibold text-rose-400 mb-3">
-            รหัส PIN ไม่ถูกต้อง กรุณาลองใหม่ (Demo PIN: {meta.pinCode})
+            รหัส PIN ไม่ถูกต้อง (HTTP 401 จาก FastAPI — Demo PIN: {meta.pinCode})
           </p>
         )}
 
@@ -102,14 +110,16 @@ export function ManagerPinModal({
             <button
               key={d}
               type="button"
+              disabled={verifying}
               onClick={() => handleDigit(d)}
-              className="h-12 rounded-xl bg-white/5 border border-white/10 text-lg font-bold text-slate-100 hover:bg-emerald-500/15 hover:border-emerald-500/40 active:scale-95 transition"
+              className="h-12 rounded-xl bg-white/5 border border-white/10 text-lg font-bold text-slate-100 hover:bg-emerald-500/15 hover:border-emerald-500/40 active:scale-95 transition disabled:opacity-50"
             >
               {d}
             </button>
           ))}
           <button
             type="button"
+            disabled={verifying}
             onClick={() => {
               setPin("");
               setError(false);
@@ -120,13 +130,15 @@ export function ManagerPinModal({
           </button>
           <button
             type="button"
+            disabled={verifying}
             onClick={() => handleDigit("0")}
-            className="h-12 rounded-xl bg-white/5 border border-white/10 text-lg font-bold text-slate-100 hover:bg-emerald-500/15 hover:border-emerald-500/40 active:scale-95 transition"
+            className="h-12 rounded-xl bg-white/5 border border-white/10 text-lg font-bold text-slate-100 hover:bg-emerald-500/15 hover:border-emerald-500/40 active:scale-95 transition disabled:opacity-50"
           >
             0
           </button>
           <button
             type="button"
+            disabled={verifying}
             onClick={() => setPin((p) => p.slice(0, -1))}
             className="h-12 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-slate-300 hover:bg-white/10 transition"
           >
@@ -136,15 +148,14 @@ export function ManagerPinModal({
 
         <button
           type="button"
-          onClick={() => {
-            setPin("");
-            setError(false);
-            onSuccess();
-          }}
+          disabled={verifying}
+          onClick={() => void verifyPinWithBackend(meta.pinCode)}
           className="mt-4 w-full btn-primary text-xs py-2.5"
         >
           <Sparkles className="h-4 w-4" />
-          Demo Bypass (รหัส {meta.pinCode})
+          {verifying
+            ? "กำลังออก JWT Token..."
+            : `Demo Login ด้วย JWT (รหัส ${meta.pinCode})`}
         </button>
       </div>
     </div>

@@ -69,6 +69,24 @@ class WebSocketManager:
                 return ticket
         return None
 
+    def remove_ticket(self, void_data: dict[str, Any]) -> None:
+        if not void_data:
+            return
+        norm_id = str(void_data.get("id") or void_data.get("orderId") or "").replace("#", "").strip().lower()
+        norm_ord = str(void_data.get("orderNumber") or "").replace("#", "").strip().lower()
+        keys_to_remove: list[str] = []
+        for key, ticket in self.active_tickets.items():
+            t_id = str(ticket.get("id") or "").replace("#", "").strip().lower()
+            t_ord = str(ticket.get("orderNumber") or "").replace("#", "").strip().lower()
+            t_oid = str(ticket.get("orderId") or "").replace("#", "").strip().lower()
+            if (
+                (norm_id and (t_id == norm_id or t_oid == norm_id))
+                or (norm_ord and t_ord == norm_ord)
+            ):
+                keys_to_remove.append(key)
+        for k in keys_to_remove:
+            self.active_tickets.pop(k, None)
+
     async def connect(self, websocket: WebSocket) -> None:
         await websocket.accept()
         self.clients.add(websocket)
@@ -96,6 +114,8 @@ class WebSocketManager:
             self.record_new_order(data)
         elif event == "ORDER_STATUS_CHANGED" and isinstance(data, dict):
             self.record_status_change(data)
+        elif event == "ORDER_VOIDED" and isinstance(data, dict):
+            self.remove_ticket(data)
 
         payload = {
             "event": event,
