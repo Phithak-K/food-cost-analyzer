@@ -84,33 +84,35 @@ class UnitConverter:
 
     @classmethod
     def to_base_unit(cls, quantity: float, unit: str) -> float:
+        qty = float(quantity)
         normalized = unit.strip().lower()
         if normalized in cls.MASS_TO_GRAM:
-            return quantity * cls.MASS_TO_GRAM[normalized]
+            return qty * cls.MASS_TO_GRAM[normalized]
         if normalized in cls.VOLUME_TO_ML:
-            return quantity * cls.VOLUME_TO_ML[normalized]
+            return qty * cls.VOLUME_TO_ML[normalized]
         if normalized in cls.COUNT_TO_PCS:
-            return quantity * cls.COUNT_TO_PCS[normalized]
-        return quantity
+            return qty * cls.COUNT_TO_PCS[normalized]
+        return qty
 
     @classmethod
     def convert(cls, quantity: float, from_unit: str, to_unit: str) -> float:
+        qty = float(quantity)
         if from_unit.strip().lower() == to_unit.strip().lower():
-            return quantity
-        from_base = cls.to_base_unit(quantity, from_unit)
+            return qty
+        from_base = cls.to_base_unit(qty, from_unit)
         one_to_base = cls.to_base_unit(1.0, to_unit)
         if one_to_base > 0:
             return from_base / one_to_base
-        return quantity
+        return qty
 
     @classmethod
     def compute_cost_per_base_unit(
         cls, purchase_price: float, purchase_quantity: float, purchase_unit: str
     ) -> float:
-        total_base = cls.to_base_unit(purchase_quantity, purchase_unit)
+        total_base = cls.to_base_unit(float(purchase_quantity), purchase_unit)
         if total_base <= 0:
             return 0.0
-        return round(purchase_price / total_base, 6)
+        return round(float(purchase_price) / total_base, 6)
 
     @classmethod
     def calculate_item_cost(
@@ -120,7 +122,8 @@ class UnitConverter:
         unit_used: str,
         yield_percent: float = 100.0,
     ) -> float:
-        base_quantity = cls.to_base_unit(quantity_used, unit_used)
-        nominal_cost = base_quantity * cost_per_base_unit
-        effective_yield = (yield_percent / 100.0) if yield_percent > 0 else 1.0
+        base_quantity = cls.to_base_unit(float(quantity_used), unit_used)
+        nominal_cost = base_quantity * float(cost_per_base_unit)
+        yp = float(yield_percent)
+        effective_yield = (yp / 100.0) if yp > 0 else 1.0
         return nominal_cost / effective_yield

@@ -10,17 +10,19 @@ from app.utils.unit_converter import UnitConverter
 class CalculatorService:
     @staticmethod
     def serialize_ingredient(ing: Ingredient) -> dict[str, Any]:
-        is_critical = ing.current_stock <= max(ing.min_stock_alert * 0.4, 2.0) and (
-            ing.purchase_unit.lower() != "g" or ing.current_stock <= 200
+        stock_val = float(ing.current_stock)
+        min_alert_val = float(ing.min_stock_alert)
+        is_critical = stock_val <= max(min_alert_val * 0.4, 2.0) and (
+            ing.purchase_unit.lower() != "g" or stock_val <= 200
         )
         # Explicit precision check for small stock vs min alert
-        is_low = ing.current_stock <= ing.min_stock_alert
+        is_low = stock_val <= min_alert_val
         if ing.purchase_unit.lower() in ("kg", "l"):
-            is_critical = ing.current_stock <= 1.0
+            is_critical = stock_val <= 1.0
         elif ing.purchase_unit.lower() in ("pcs", "can", "pack"):
-            is_critical = ing.current_stock <= 3.0
+            is_critical = stock_val <= 3.0
         elif ing.purchase_unit.lower() == "g":
-            is_critical = ing.current_stock <= 200.0
+            is_critical = stock_val <= 200.0
 
         return {
             "id": ing.id,

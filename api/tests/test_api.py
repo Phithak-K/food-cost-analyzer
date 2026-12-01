@@ -392,3 +392,70 @@ def test_kds_status_persists_across_memory_wipe_and_ws_updates(client: TestClien
         db.rollback()
     finally:
         db.close()
+
+
+def test_numeric_decimal_precision_and_composite_indexes(client: TestClient):
+    from decimal import Decimal
+    from sqlalchemy import Numeric
+    from app.database import SessionLocal
+    from app.models import Ingredient, Order, OrderItem, Recipe, SalesLog
+
+    # 1. Verify all financial & quantity ORM columns use fixed-point Numeric (never Float)
+    assert isinstance(Ingredient.__table__.c.purchase_price.type, Numeric)
+    assert isinstance(Ingredient.__table__.c.current_stock.type, Numeric)
+    assert isinstance(Recipe.__table__.c.selling_price.type, Numeric)
+    assert isinstance(Order.__table__.c.total_amount.type, Numeric)
+    assert isinstance(Order.__table__.c.total_cost.type, Numeric)
+    assert isinstance(OrderItem.__table__.c.price_per_unit.type, Numeric)
+
+    # 2. Verify composite and partial indexes are declared on ORM metadata
+    order_indexes = {idx.name for idx in Order.__table__.indexes}
+    assert "ix_orders_status_created_at" in order_indexes
+    assert "ix_orders_kds_status_created_at" in order_indexes
+
+    sales_indexes = {idx.name for idx in SalesLog.__table__.indexes}
+    assert "ix_sales_logs_recipe_period" in sales_indexes
+
+    ing_indexes = {idx.name for idx in Ingredient.__table__.indexes}
+    assert "ix_ingredients_low_stock" in ing_indexes
+
+    # 3. Verify exact Decimal arithmetic (0.10 + 0.20 == 0.30, zero binary float drift)
+    create_res = client.post(
+        "/api/ingredients",
+        json={
+            "name": "Decimal Precision Test Saffron",
+            "category": "Specialty",
+            "purchasePrice": 199.95,
+            "purchaseQuantity": 1.0,
+            "purchaseUnit": "kg",
+            "yieldPercent": 100.0,
+            "currentStock": 0.1,
+            "minStockAlert": 1.0,
+            "supplier": "Precision Supply",
+        },
+    )
+    assert create_res.status_code == 201
+    ing_id = create_res.json()["data"]["id"]
+
+    restock_res = client.patch(f"/api/ingredients/{ing_id}/restock", json={"amount": 0.2})
+    assert restock_res.status_code == 200
+    assert restock_res.json()["data"]["currentStock"] == 0.3
+
+    upd_res = client.put(
+        f"/api/ingredients/{ing_id}",
+        json={"purchasePrice": 249.99, "yieldPercent": 95.5},
+    )
+    assert upd_res.status_code == 200
+    assert upd_res.json()["data"]["purchasePrice"] == 249.99
+
+    db = SessionLocal()
+    try:
+        row = db.query(Ingredient).filter(Ingredient.id == ing_id).first()
+        assert row is not None
+        assert isinstance(row.purchase_price, Decimal)
+        assert row.purchase_price == Decimal("249.99")
+        assert row.current_stock == Decimal("0.30")
+    finally:
+        db.close()
+
+    assert client.delete(f"/api/ingredients/{ing_id}").status_code == 200

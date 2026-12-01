@@ -1,3 +1,5 @@
+from decimal import Decimal, ROUND_HALF_UP
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -31,13 +33,13 @@ def create_ingredient(payload: IngredientCreate, db: Session = Depends(get_db)):
     ing = Ingredient(
         name=payload.name.strip(),
         category=payload.category.strip(),
-        purchase_price=payload.purchasePrice,
-        purchase_quantity=payload.purchaseQuantity,
+        purchase_price=Decimal(str(payload.purchasePrice)),
+        purchase_quantity=Decimal(str(payload.purchaseQuantity)),
         purchase_unit=payload.purchaseUnit.strip(),
-        cost_per_base_unit=cost_per_base,
-        yield_percent=payload.yieldPercent,
-        current_stock=payload.currentStock,
-        min_stock_alert=payload.minStockAlert,
+        cost_per_base_unit=Decimal(str(cost_per_base)),
+        yield_percent=Decimal(str(payload.yieldPercent)),
+        current_stock=Decimal(str(payload.currentStock)),
+        min_stock_alert=Decimal(str(payload.minStockAlert)),
         supplier=payload.supplier.strip(),
     )
     if payload.id:
@@ -65,22 +67,26 @@ def update_ingredient(ingredient_id: str, payload: IngredientUpdate, db: Session
     if payload.category is not None:
         ing.category = payload.category.strip()
     if payload.purchasePrice is not None:
-        ing.purchase_price = payload.purchasePrice
+        ing.purchase_price = Decimal(str(payload.purchasePrice))
     if payload.purchaseQuantity is not None:
-        ing.purchase_quantity = payload.purchaseQuantity
+        ing.purchase_quantity = Decimal(str(payload.purchaseQuantity))
     if payload.purchaseUnit is not None:
         ing.purchase_unit = payload.purchaseUnit.strip()
     if payload.yieldPercent is not None:
-        ing.yield_percent = payload.yieldPercent
+        ing.yield_percent = Decimal(str(payload.yieldPercent))
     if payload.currentStock is not None:
-        ing.current_stock = payload.currentStock
+        ing.current_stock = Decimal(str(payload.currentStock))
     if payload.minStockAlert is not None:
-        ing.min_stock_alert = payload.minStockAlert
+        ing.min_stock_alert = Decimal(str(payload.minStockAlert))
     if payload.supplier is not None:
         ing.supplier = payload.supplier.strip()
 
-    ing.cost_per_base_unit = UnitConverter.compute_cost_per_base_unit(
-        ing.purchase_price, ing.purchase_quantity, ing.purchase_unit
+    ing.cost_per_base_unit = Decimal(
+        str(
+            UnitConverter.compute_cost_per_base_unit(
+                float(ing.purchase_price), float(ing.purchase_quantity), ing.purchase_unit
+            )
+        )
     )
 
     db.commit()
@@ -100,7 +106,10 @@ def restock_ingredient(ingredient_id: str, payload: IngredientRestock, db: Sessi
     if not ing:
         raise HTTPException(status_code=404, detail="Ingredient not found")
 
-    ing.current_stock = round(float(ing.current_stock) + float(payload.amount), 2)
+    new_stock = (
+        Decimal(str(ing.current_stock)) + Decimal(str(payload.amount))
+    ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    ing.current_stock = new_stock
     db.commit()
     db.refresh(ing)
     return {"success": True, "data": CalculatorService.serialize_ingredient(ing)}

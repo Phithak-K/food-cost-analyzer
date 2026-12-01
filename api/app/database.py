@@ -143,3 +143,58 @@ def init_db() -> None:
                     conn.execute(
                         text(f"ALTER TABLE {table_name} ADD CONSTRAINT {con_name} CHECK ({expr})")
                     )
+
+            # Upgrade legacy DOUBLE PRECISION columns to exact fixed-point NUMERIC(p, s)
+            numeric_migrations: list[tuple[str, str, int, int]] = [
+                ("ingredients", "purchase_price", 12, 2),
+                ("ingredients", "purchase_quantity", 12, 3),
+                ("ingredients", "cost_per_base_unit", 12, 6),
+                ("ingredients", "yield_percent", 5, 2),
+                ("ingredients", "current_stock", 12, 2),
+                ("ingredients", "min_stock_alert", 12, 2),
+                ("recipes", "selling_price", 12, 2),
+                ("recipes", "target_cost_percent", 5, 2),
+                ("recipe_ingredients", "quantity_used", 12, 3),
+                ("orders", "total_amount", 12, 2),
+                ("orders", "total_cost", 12, 2),
+                ("order_items", "price_per_unit", 12, 2),
+                ("order_items", "cost_per_unit", 12, 2),
+            ]
+            col_types = {
+                (row[0], row[1]): row[2]
+                for row in conn.execute(
+                    text(
+                        "SELECT table_name, column_name, data_type "
+                        "FROM information_schema.columns "
+                        "WHERE table_schema = 'public'"
+                    )
+                ).fetchall()
+            }
+            for table_name, col_name, precision, scale in numeric_migrations:
+                current_type = col_types.get((table_name, col_name))
+                if current_type and current_type != "numeric":
+                    logger.info(
+                        "Migrating %s.%s from %s to NUMERIC(%d,%d)",
+                        table_name,
+                        col_name,
+                        current_type,
+                        precision,
+                        scale,
+                    )
+                    conn.execute(
+                        text(
+                            f"ALTER TABLE {table_name} "
+                            f"ALTER COLUMN {col_name} TYPE NUMERIC({precision}, {scale}) "
+                            f"USING ROUND({col_name}::numeric, {scale})"
+                        )
+                    )
+
+            # Ensure composite and partial performance indexes exist on PostgreSQL
+            pg_indexes = [
+                "CREATE INDEX IF NOT EXISTS ix_orders_status_created_at ON orders (status, created_at DESC)",
+                "CREATE INDEX IF NOT EXISTS ix_orders_kds_status_created_at ON orders (kds_status, created_at DESC)",
+                "CREATE INDEX IF NOT EXISTS ix_sales_logs_recipe_period ON sales_logs (recipe_id, period DESC)",
+                "CREATE INDEX IF NOT EXISTS ix_ingredients_low_stock ON ingredients (current_stock) WHERE current_stock <= min_stock_alert",
+            ]
+            for idx_sql in pg_indexes:
+                conn.execute(text(idx_sql))

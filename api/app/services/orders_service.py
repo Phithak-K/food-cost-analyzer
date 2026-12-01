@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
 from sqlalchemy.orm import Session, joinedload
@@ -94,14 +95,14 @@ class OrdersService:
 
         # 3. Aggregate ingredient consumption from freshly locked Ingredient rows (BOM explosion)
         ingredient_consumption: dict[str, dict[str, Any]] = {}
-        total_order_amount = 0.0
-        total_order_cost = 0.0
+        total_order_amount = Decimal("0.00")
+        total_order_cost = Decimal("0.00")
         prepared_items: list[dict[str, Any]] = []
 
         for item in payload.items:
             recipe = recipe_map[item.recipeId]
-            selling_price = float(recipe.selling_price)
-            single_recipe_cost = 0.0
+            selling_price = Decimal(str(recipe.selling_price))
+            single_recipe_cost = Decimal("0.00")
 
             for ri in recipe.ingredients:
                 ing = locked_ing_map.get(ri.ingredient_id)
@@ -113,7 +114,7 @@ class OrdersService:
                     ri.unit,
                     float(ing.yield_percent),
                 )
-                single_recipe_cost += item_cost
+                single_recipe_cost += Decimal(str(item_cost))
 
                 total_qty_used = float(ri.quantity_used) * int(item.quantity)
                 qty_in_stock_unit = UnitConverter.convert(
@@ -132,10 +133,10 @@ class OrdersService:
                         "requiredStock": qty_in_stock_unit,
                     }
 
-            price_per_unit = round(selling_price, 2)
-            cost_per_unit = round(single_recipe_cost, 2)
-            total_order_amount += price_per_unit * int(item.quantity)
-            total_order_cost += cost_per_unit * int(item.quantity)
+            price_per_unit = selling_price.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            cost_per_unit = single_recipe_cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            total_order_amount += price_per_unit * Decimal(item.quantity)
+            total_order_cost += cost_per_unit * Decimal(item.quantity)
 
             prepared_items.append(
                 {
@@ -179,10 +180,12 @@ class OrdersService:
         try:
             for entry in ingredient_consumption.values():
                 ing: Ingredient = entry["ingredient"]
-                remaining = round(entry["currentStock"] - entry["requiredStock"], 2)
-                if remaining < 0.0 and abs(remaining) <= 1e-6:
-                    remaining = 0.0
-                ing.current_stock = remaining
+                remaining_dec = (
+                    Decimal(str(ing.current_stock)) - Decimal(str(entry["requiredStock"]))
+                ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                if remaining_dec < Decimal("0.00") and abs(remaining_dec) <= Decimal("0.001"):
+                    remaining_dec = Decimal("0.00")
+                ing.current_stock = remaining_dec
 
             order_number = (
                 payload.orderNumber
@@ -198,8 +201,8 @@ class OrdersService:
                 order_number=order_number,
                 table_number=table_number,
                 order_type=payload.orderType,
-                total_amount=round(total_order_amount, 2),
-                total_cost=round(total_order_cost, 2),
+                total_amount=total_order_amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+                total_cost=total_order_cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
                 status="COMPLETED",
                 kds_status="COOKING",
             )

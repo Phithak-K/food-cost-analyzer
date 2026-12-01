@@ -1,14 +1,17 @@
+from decimal import Decimal
 import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
-    Float,
     ForeignKey,
+    Index,
     Integer,
+    Numeric,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -31,18 +34,23 @@ class Ingredient(Base):
         CheckConstraint("purchase_quantity > 0", name="ck_ingredients_purchase_quantity_positive"),
         CheckConstraint("yield_percent > 0 AND yield_percent <= 100", name="ck_ingredients_yield_percent_range"),
         CheckConstraint("min_stock_alert >= 0", name="ck_ingredients_min_stock_non_negative"),
+        Index(
+            "ix_ingredients_low_stock",
+            "current_stock",
+            postgresql_where=text("current_stock <= min_stock_alert"),
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     category: Mapped[str] = mapped_column(String(100), nullable=False, default="Specialty")
-    purchase_price: Mapped[float] = mapped_column(Float, nullable=False)
-    purchase_quantity: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
+    purchase_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    purchase_quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False, default=Decimal("1.000"))
     purchase_unit: Mapped[str] = mapped_column(String(32), nullable=False, default="kg")
-    cost_per_base_unit: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    yield_percent: Mapped[float] = mapped_column(Float, nullable=False, default=100.0)
-    current_stock: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    min_stock_alert: Mapped[float] = mapped_column(Float, nullable=False, default=5.0)
+    cost_per_base_unit: Mapped[Decimal] = mapped_column(Numeric(12, 6), nullable=False, default=Decimal("0.000000"))
+    yield_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False, default=Decimal("100.00"))
+    current_stock: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=Decimal("0.00"))
+    min_stock_alert: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=Decimal("5.00"))
     supplier: Mapped[str] = mapped_column(String(255), nullable=False, default="General Supplier")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
@@ -64,8 +72,8 @@ class Recipe(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     category: Mapped[str] = mapped_column(String(100), nullable=False, default="Main Course")
-    selling_price: Mapped[float] = mapped_column(Float, nullable=False)
-    target_cost_percent: Mapped[float] = mapped_column(Float, nullable=False, default=30.0)
+    selling_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    target_cost_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False, default=Decimal("30.00"))
     units_sold_monthly: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
@@ -95,7 +103,7 @@ class RecipeIngredient(Base):
     ingredient_id: Mapped[str] = mapped_column(
         String(64), ForeignKey("ingredients.id", ondelete="CASCADE"), index=True
     )
-    quantity_used: Mapped[float] = mapped_column(Float, nullable=False)
+    quantity_used: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
     unit: Mapped[str] = mapped_column(String(32), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -105,6 +113,9 @@ class RecipeIngredient(Base):
 
 class SalesLog(Base):
     __tablename__ = "sales_logs"
+    __table_args__ = (
+        Index("ix_sales_logs_recipe_period", "recipe_id", "period"),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
     recipe_id: Mapped[str] = mapped_column(
@@ -124,6 +135,8 @@ class Order(Base):
             "kds_status IN ('COOKING', 'READY', 'SERVED')",
             name="ck_orders_kds_status_valid",
         ),
+        Index("ix_orders_status_created_at", "status", "created_at"),
+        Index("ix_orders_kds_status_created_at", "kds_status", "created_at"),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
@@ -132,8 +145,8 @@ class Order(Base):
     order_type: Mapped[str] = mapped_column(
         String(64), nullable=False, default="ทานที่ร้าน (Dine-In)"
     )
-    total_amount: Mapped[float] = mapped_column(Float, nullable=False)
-    total_cost: Mapped[float] = mapped_column(Float, nullable=False)
+    total_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    total_cost: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="COMPLETED")
     kds_status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="COOKING", index=True
@@ -165,8 +178,8 @@ class OrderItem(Base):
     )
     recipe_name: Mapped[str] = mapped_column(String(255), nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
-    price_per_unit: Mapped[float] = mapped_column(Float, nullable=False)
-    cost_per_unit: Mapped[float] = mapped_column(Float, nullable=False)
+    price_per_unit: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    cost_per_unit: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     note: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
