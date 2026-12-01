@@ -142,6 +142,7 @@ class OrderResponse(BaseModel):
     totalProfit: float
     foodCostPercentage: float
     status: str
+    kdsStatus: str = "COOKING"
     createdAt: datetime
     items: list[OrderItemResponse]
 

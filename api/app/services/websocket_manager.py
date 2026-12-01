@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import WebSocket
@@ -7,84 +7,21 @@ from fastapi import WebSocket
 class WebSocketManager:
     """
     Stateful Real-Time WebSocket Hub for POS <-> KDS <-> Big Screen TV Display.
-    Maintains authoritative in-memory active tickets so newly opened or refreshed
-    tabs synchronize instantly via INITIAL_STATE.
+    Hydrated directly from PostgreSQL persisted orders on server startup so
+    kitchen queue state survives container restarts and refreshes.
     """
 
     def __init__(self) -> None:
         self.clients: set[WebSocket] = set()
         self.active_tickets: dict[str, dict[str, Any]] = {}
-        self._init_default_tickets()
 
-    def _init_default_tickets(self) -> None:
-        if self.active_tickets:
-            return
-        now = datetime.now(timezone.utc)
-        self.active_tickets["ORD-7801"] = {
-            "id": "kds_1",
-            "orderNumber": "ORD-7801",
-            "tableNumber": "โต๊ะ 04",
-            "orderType": "ทานที่ร้าน (Dine-In)",
-            "createdAt": (now - timedelta(minutes=6)).isoformat(),
-            "status": "COOKING",
-            "items": [
-                {
-                    "recipeId": "rec_1",
-                    "recipeName": "Pan-Seared Norwegian Salmon (สเต๊กแซลมอนย่าง)",
-                    "category": "Main Course",
-                    "quantity": 2,
-                    "note": "สุก Medium-Well",
-                },
-                {
-                    "recipeId": "rec_2",
-                    "recipeName": "Truffle Cream Fettuccine (เฟตตูชินีครีมทรัฟเฟิล)",
-                    "category": "Pasta",
-                    "quantity": 1,
-                    "note": "เพิ่มพริกไทยดำ",
-                },
-            ],
-        }
-        self.active_tickets["ORD-7802"] = {
-            "id": "kds_2",
-            "orderNumber": "ORD-7802",
-            "tableNumber": "โต๊ะ 08",
-            "orderType": "ทานที่ร้าน (Dine-In)",
-            "createdAt": (now - timedelta(minutes=14)).isoformat(),
-            "status": "COOKING",
-            "items": [
-                {
-                    "recipeId": "rec_3",
-                    "recipeName": "Wagyu Ribeye MB4/5 Steak (สเต๊กวากิวริบอาย)",
-                    "category": "Steak",
-                    "quantity": 1,
-                    "note": "ความสุก Medium-Rare",
-                }
-            ],
-        }
-        self.active_tickets["ORD-7803"] = {
-            "id": "kds_3",
-            "orderNumber": "ORD-7803",
-            "tableNumber": "รับกลับบ้าน (Takeaway)",
-            "orderType": "กลับบ้าน (Takeaway)",
-            "createdAt": (now - timedelta(minutes=2)).isoformat(),
-            "status": "READY",
-            "items": [
-                {
-                    "recipeId": "rec_4",
-                    "recipeName": "Tiger Prawn Garlic Butter (กุ้งลายเสือผัดเนยกระเทียม)",
-                    "category": "Seafood",
-                    "quantity": 2,
-                    "note": "",
-                },
-                {
-                    "recipeId": "rec_5",
-                    "recipeName": "Creamy Spinach Gratin (ผักโขมอบชีส)",
-                    "category": "Appetizer",
-                    "quantity": 1,
-                    "note": "แยกซอส",
-                },
-            ],
-        }
+    def hydrate_from_tickets(self, tickets: list[dict[str, Any]]) -> None:
+        """Replace in-memory ticket cache with authoritative tickets loaded from the database."""
+        self.active_tickets = {}
+        for ticket in tickets:
+            key = str(ticket.get("orderNumber") or ticket.get("id") or "")
+            if key:
+                self.active_tickets[key] = ticket
 
     def get_tickets_list(self) -> list[dict[str, Any]]:
         return sorted(
@@ -103,7 +40,8 @@ class WebSocketManager:
             **order_data,
             "orderNumber": order_number,
             "status": str(order_data.get("status") or "COOKING").upper(),
-            "createdAt": order_data.get("createdAt") or datetime.now(timezone.utc).isoformat(),
+            "createdAt": order_data.get("createdAt")
+            or datetime.now(timezone.utc).isoformat(),
         }
 
     def record_status_change(self, status_data: dict[str, Any]) -> dict[str, Any] | None:
@@ -119,10 +57,11 @@ class WebSocketManager:
         for key, ticket in self.active_tickets.items():
             t_id = str(ticket.get("id") or "").replace("#", "").strip().lower()
             t_ord = str(ticket.get("orderNumber") or "").replace("#", "").strip().lower()
+            t_oid = str(ticket.get("orderId") or "").replace("#", "").strip().lower()
             if (
                 key == order_number
                 or key == ticket_id
-                or (norm_id and (t_id == norm_id or t_ord == norm_id))
+                or (norm_id and (t_id == norm_id or t_ord == norm_id or t_oid == norm_id))
                 or (norm_ord and (t_ord == norm_ord or t_id == norm_ord))
             ):
                 ticket["status"] = new_status

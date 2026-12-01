@@ -33,6 +33,7 @@ class OrdersService:
             "totalProfit": round(total_profit, 2),
             "foodCostPercentage": round(food_cost_pct, 2),
             "status": order.status,
+            "kdsStatus": order.kds_status,
             "createdAt": order.created_at.isoformat() if order.created_at else datetime.now(timezone.utc).isoformat(),
             "items": [
                 {
@@ -200,6 +201,7 @@ class OrdersService:
                 total_amount=round(total_order_amount, 2),
                 total_cost=round(total_order_cost, 2),
                 status="COMPLETED",
+                kds_status="COOKING",
             )
             db.add(order)
             db.flush()
@@ -213,6 +215,7 @@ class OrdersService:
                         quantity=pi["quantity"],
                         price_per_unit=pi["pricePerUnit"],
                         cost_per_unit=pi["costPerUnit"],
+                        note=pi.get("note") or "",
                     )
                 )
                 rec = recipe_map[pi["recipeId"]]
@@ -239,7 +242,7 @@ class OrdersService:
             "tableNumber": order.table_number,
             "orderType": order.order_type,
             "createdAt": order.created_at.isoformat(),
-            "status": "COOKING",
+            "status": order.kds_status,
             "items": [
                 {
                     "recipeId": pi["recipeId"],
@@ -256,3 +259,106 @@ class OrdersService:
             "order": cls.serialize_order(order),
             "kdsTicket": kds_ticket,
         }
+
+    @staticmethod
+    def serialize_kds_ticket(order: Order) -> dict[str, Any]:
+        return {
+            "id": f"kds_{order.id[:8]}",
+            "orderId": order.id,
+            "orderNumber": order.order_number,
+            "tableNumber": order.table_number,
+            "orderType": order.order_type,
+            "createdAt": (
+                order.created_at.isoformat()
+                if order.created_at
+                else datetime.now(timezone.utc).isoformat()
+            ),
+            "status": order.kds_status,
+            "items": [
+                {
+                    "recipeId": item.recipe_id,
+                    "recipeName": item.recipe_name,
+                    "category": item.recipe.category if item.recipe else "Main Course",
+                    "quantity": int(item.quantity),
+                    "note": item.note or "",
+                }
+                for item in order.items
+            ],
+        }
+
+    @classmethod
+    def list_kds_tickets(cls, db: Session, limit: int = 50) -> list[dict[str, Any]]:
+        orders = (
+            db.query(Order)
+            .options(joinedload(Order.items).joinedload(OrderItem.recipe))
+            .order_by(Order.created_at.desc())
+            .limit(limit)
+            .all()
+        )
+        return [cls.serialize_kds_ticket(o) for o in orders]
+
+    @classmethod
+    def update_kds_status(
+        cls,
+        db: Session,
+        ticket_id: str,
+        new_status: str,
+        order_number: str | None = None,
+    ) -> dict[str, Any] | None:
+        normalized_status = new_status.strip().upper()
+        if normalized_status not in ("COOKING", "READY", "SERVED"):
+            raise ValueError(f"Invalid KDS status: {new_status}")
+
+        candidates = [
+            c.replace("#", "").strip()
+            for c in (order_number, ticket_id)
+            if c and c.strip()
+        ]
+
+        order: Order | None = None
+        # 1. Exact ID match
+        if ticket_id:
+            order = (
+                db.query(Order)
+                .filter(Order.id == ticket_id)
+                .with_for_update()
+                .populate_existing()
+                .first()
+            )
+        # 2. Match by order_number (supports '#ORD-7802' or 'ORD-7802')
+        if not order and candidates:
+            order = (
+                db.query(Order)
+                .filter(Order.order_number.in_(candidates))
+                .order_by(Order.created_at.desc())
+                .with_for_update()
+                .populate_existing()
+                .first()
+            )
+        # 3. Match by 'kds_<id_prefix>' format
+        if not order and ticket_id.startswith("kds_"):
+            prefix = ticket_id[4:]
+            if prefix:
+                order = (
+                    db.query(Order)
+                    .filter(Order.id.startswith(prefix))
+                    .order_by(Order.created_at.desc())
+                    .with_for_update()
+                    .populate_existing()
+                    .first()
+                )
+
+        if not order:
+            return None
+
+        order.kds_status = normalized_status
+        db.commit()
+
+        # Reload with items + recipe categories for complete KDS ticket response
+        refreshed = (
+            db.query(Order)
+            .options(joinedload(Order.items).joinedload(OrderItem.recipe))
+            .filter(Order.id == order.id)
+            .first()
+        )
+        return cls.serialize_kds_ticket(refreshed or order)

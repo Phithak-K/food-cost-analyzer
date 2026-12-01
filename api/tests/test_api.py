@@ -322,3 +322,73 @@ def test_cross_recipe_shared_ingredient_atomic_blocking(client: TestClient):
     ings = client.get("/api/ingredients").json()["data"]
     croissant = next(i for i in ings if i["id"] == "ing_25")
     assert croissant["currentStock"] == 3.0
+
+
+def test_kds_status_persists_across_memory_wipe_and_ws_updates(client: TestClient):
+    from sqlalchemy.exc import IntegrityError
+    from app.database import SessionLocal
+    from app.models import Order
+    from app.services.orders_service import OrdersService
+    from app.services.websocket_manager import ws_manager
+
+    # 1. Update ORD-7802 -> SERVED via REST API
+    res = client.patch(
+        "/api/analytics/kds-tickets/ORD-7802/status",
+        json={"status": "SERVED", "orderNumber": "ORD-7802"},
+    )
+    assert res.status_code == 200
+    assert res.json()["data"]["status"] == "SERVED"
+
+    # 2. Simulate full server restart wiping in-memory WebSocket hub RAM
+    ws_manager.active_tickets.clear()
+    assert ws_manager.get_tickets_list() == []
+
+    # 3. Re-hydrate from DB (just like FastAPI lifespan startup) and verify via /ws INITIAL_STATE
+    db = SessionLocal()
+    try:
+        ws_manager.hydrate_from_tickets(OrdersService.list_kds_tickets(db))
+    finally:
+        db.close()
+
+    with client.websocket_connect("/ws") as ws:
+        assert ws.receive_json()["event"] == "CONNECTED"
+        init_msg = ws.receive_json()
+        assert init_msg["event"] == "INITIAL_STATE"
+        ord_7802 = next(t for t in init_msg["data"] if t["orderNumber"] == "ORD-7802")
+        assert ord_7802["status"] == "SERVED"
+
+        # 4. Update ORD-7801 -> SERVED directly over WebSocket and verify DB persistence
+        ws.send_json(
+            {
+                "event": "ORDER_STATUS_CHANGED",
+                "data": {"orderNumber": "ORD-7801", "status": "SERVED"},
+            }
+        )
+        bcast = ws.receive_json()
+        assert bcast["event"] == "ORDER_STATUS_CHANGED"
+        assert bcast["data"]["status"] == "SERVED"
+
+    # Wipe RAM again and query REST endpoint directly from DB
+    ws_manager.active_tickets.clear()
+    tickets_after = client.get("/api/analytics/kds-tickets").json()["data"]
+    ord_7801_after = next(t for t in tickets_after if t["orderNumber"] == "ORD-7801")
+    assert ord_7801_after["status"] == "SERVED"
+
+    # 5. Verify invalid kds_status is blocked by DB CHECK constraint
+    db = SessionLocal()
+    try:
+        bad_order = Order(
+            order_number="ORD-BAD-KDS",
+            table_number="โต๊ะ 01",
+            order_type="ทานที่ร้าน (Dine-In)",
+            total_amount=100.0,
+            total_cost=30.0,
+            status="COMPLETED",
+            kds_status="INVALID_STATE",
+        )
+        db.add(bad_order)
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+    finally:
+        db.close()

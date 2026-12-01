@@ -9,6 +9,7 @@ from app.config import settings
 from app.database import SessionLocal, active_database_driver, engine, init_db
 from app.routes import analytics, ingredients, orders, recipes
 from app.seed import seed_database_if_empty
+from app.services.orders_service import OrdersService
 from app.services.websocket_manager import ws_manager
 
 
@@ -18,6 +19,8 @@ async def lifespan(_app: FastAPI):
     db = SessionLocal()
     try:
         seed_database_if_empty(db)
+        # Hydrate real-time KDS WebSocket hub from persisted database orders
+        ws_manager.hydrate_from_tickets(OrdersService.list_kds_tickets(db))
     finally:
         db.close()
     yield
@@ -99,7 +102,30 @@ async def websocket_endpoint(websocket: WebSocket):
                     }
                 )
             elif event in ("UPDATE_ORDER_STATUS", "ORDER_STATUS_CHANGED") and isinstance(data, dict):
-                await ws_manager.broadcast("ORDER_STATUS_CHANGED", data)
+                # Persist KDS status change in database before broadcasting to all screens
+                ticket_id = str(data.get("id") or data.get("orderId") or "")
+                order_num = data.get("orderNumber")
+                new_status = str(data.get("status") or "").upper()
+                broadcast_data = data
+                if new_status in ("COOKING", "READY", "SERVED") and (ticket_id or order_num):
+                    db = SessionLocal()
+                    try:
+                        updated = OrdersService.update_kds_status(
+                            db=db,
+                            ticket_id=ticket_id,
+                            new_status=new_status,
+                            order_number=str(order_num) if order_num else None,
+                        )
+                        if updated:
+                            broadcast_data = {
+                                "id": updated["id"],
+                                "orderId": updated["orderId"],
+                                "orderNumber": updated["orderNumber"],
+                                "status": updated["status"],
+                            }
+                    finally:
+                        db.close()
+                await ws_manager.broadcast("ORDER_STATUS_CHANGED", broadcast_data)
             elif event in ("NEW_ORDER", "CREATE_ORDER") and isinstance(data, dict):
                 await ws_manager.broadcast("NEW_ORDER", data)
     except WebSocketDisconnect:

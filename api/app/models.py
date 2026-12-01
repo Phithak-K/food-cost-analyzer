@@ -119,6 +119,12 @@ class SalesLog(Base):
 
 class Order(Base):
     __tablename__ = "orders"
+    __table_args__ = (
+        CheckConstraint(
+            "kds_status IN ('COOKING', 'READY', 'SERVED')",
+            name="ck_orders_kds_status_valid",
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
     order_number: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
@@ -129,6 +135,9 @@ class Order(Base):
     total_amount: Mapped[float] = mapped_column(Float, nullable=False)
     total_cost: Mapped[float] = mapped_column(Float, nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="COMPLETED")
+    kds_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="COOKING", index=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, index=True
     )
@@ -158,6 +167,7 @@ class OrderItem(Base):
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     price_per_unit: Mapped[float] = mapped_column(Float, nullable=False)
     cost_per_unit: Mapped[float] = mapped_column(Float, nullable=False)
+    note: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     order: Mapped["Order"] = relationship(back_populates="items")

@@ -96,9 +96,11 @@ def init_db() -> None:
             ("order_number", "VARCHAR(64) NOT NULL DEFAULT 'ORD-0000'"),
             ("table_number", "VARCHAR(64) NOT NULL DEFAULT 'โต๊ะ 01'"),
             ("order_type", "VARCHAR(64) NOT NULL DEFAULT 'ทานที่ร้าน (Dine-In)'"),
+            ("kds_status", "VARCHAR(32) NOT NULL DEFAULT 'COOKING'"),
         ],
         "order_items": [
             ("recipe_name", "VARCHAR(255) NOT NULL DEFAULT ''"),
+            ("note", "VARCHAR(255) NOT NULL DEFAULT ''"),
         ],
     }
 
@@ -126,6 +128,7 @@ def init_db() -> None:
                 ("recipes", "ck_recipes_selling_price_positive", "selling_price > 0"),
                 ("recipes", "ck_recipes_target_cost_range", "target_cost_percent > 0 AND target_cost_percent <= 100"),
                 ("recipe_ingredients", "ck_recipe_ingredients_qty_positive", "quantity_used > 0"),
+                ("orders", "ck_orders_kds_status_valid", "kds_status IN ('COOKING', 'READY', 'SERVED')"),
                 ("order_items", "ck_order_items_qty_positive", "quantity > 0"),
             ]
             existing_constraints = {

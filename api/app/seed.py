@@ -153,43 +153,46 @@ def seed_database_if_empty(db: Session) -> None:
             )
         db.add(SalesLog(recipe_id=rec_id, quantity_sold=units_sold, period=now))
 
-    # 3. Insert 3 Sample Completed Orders for Sales History
+    # 3. Insert 3 Sample Completed Orders for Sales History & Initial Persisted KDS Queue
     sample_orders = [
         (
             "ORD-7801",
             "โต๊ะ 04",
             "ทานที่ร้าน (Dine-In)",
-            now - timedelta(minutes=35),
+            "COOKING",
+            now - timedelta(minutes=6),
             [
-                ("rec_1", "Pan-Seared Norwegian Salmon (สเต๊กแซลมอนย่าง)", 2, 490.0, 151.14),
-                ("rec_2", "Truffle Cream Fettuccine (เฟตตูชินีครีมทรัฟเฟิล)", 1, 380.0, 88.83),
+                ("rec_1", "Pan-Seared Norwegian Salmon (สเต๊กแซลมอนย่าง)", 2, 490.0, 151.14, "สุก Medium-Well"),
+                ("rec_2", "Truffle Cream Fettuccine (เฟตตูชินีครีมทรัฟเฟิล)", 1, 380.0, 88.83, "เพิ่มพริกไทยดำ"),
             ],
         ),
         (
             "ORD-7802",
             "โต๊ะ 08",
             "ทานที่ร้าน (Dine-In)",
-            now - timedelta(minutes=22),
+            "COOKING",
+            now - timedelta(minutes=14),
             [
-                ("rec_3", "Wagyu Ribeye MB4/5 Steak (สเต๊กวากิวริบอาย)", 1, 1450.0, 389.18),
-                ("rec_12", "Iced Ceremonial Uji Matcha Latte (มัทฉะลาเต้พรีเมียมเย็น)", 2, 155.0, 59.82),
+                ("rec_3", "Wagyu Ribeye MB4/5 Steak (สเต๊กวากิวริบอาย)", 1, 1450.0, 389.18, "ความสุก Medium-Rare"),
+                ("rec_12", "Iced Ceremonial Uji Matcha Latte (มัทฉะลาเต้พรีเมียมเย็น)", 2, 155.0, 59.82, ""),
             ],
         ),
         (
             "ORD-7803",
             "รับกลับบ้าน (Takeaway)",
             "กลับบ้าน (Takeaway)",
-            now - timedelta(minutes=10),
+            "READY",
+            now - timedelta(minutes=2),
             [
-                ("rec_4", "Tiger Prawn Garlic Butter (กุ้งลายเสือผัดเนยกระเทียม)", 2, 280.0, 131.4),
-                ("rec_5", "Creamy Spinach Gratin (ผักโขมอบชีส)", 1, 190.0, 86.32),
+                ("rec_4", "Tiger Prawn Garlic Butter (กุ้งลายเสือผัดเนยกระเทียม)", 2, 280.0, 131.4, ""),
+                ("rec_5", "Creamy Spinach Gratin (ผักโขมอบชีส)", 1, 190.0, 86.32, "แยกซอส"),
             ],
         ),
     ]
 
-    for ord_num, table, ord_type, created_at, o_items in sample_orders:
-        total_amt = sum(q * p for _, _, q, p, _ in o_items)
-        total_cost = sum(q * c for _, _, q, _, c in o_items)
+    for ord_num, table, ord_type, kds_status, created_at, o_items in sample_orders:
+        total_amt = sum(q * p for _, _, q, p, _, _ in o_items)
+        total_cost = sum(q * c for _, _, q, _, c, _ in o_items)
         order = Order(
             order_number=ord_num,
             table_number=table,
@@ -197,11 +200,12 @@ def seed_database_if_empty(db: Session) -> None:
             total_amount=round(total_amt, 2),
             total_cost=round(total_cost, 2),
             status="COMPLETED",
+            kds_status=kds_status,
             created_at=created_at,
         )
         db.add(order)
         db.flush()
-        for rid, rname, qty, ppu, cpu in o_items:
+        for rid, rname, qty, ppu, cpu, note in o_items:
             db.add(
                 OrderItem(
                     order_id=order.id,
@@ -210,6 +214,7 @@ def seed_database_if_empty(db: Session) -> None:
                     quantity=qty,
                     price_per_unit=ppu,
                     cost_per_unit=cpu,
+                    note=note,
                     created_at=created_at,
                 )
             )
