@@ -14,8 +14,8 @@ from app.models import (
 )
 from app.utils.unit_converter import UnitConverter
 
-# All 40 Ingredients (matching main branch + demo low-stock items ing_25, ing_32, ing_33)
-SEED_INGREDIENTS = [
+# Base 40 Ingredients (includes demo low-stock items ing_25, ing_32, ing_33)
+SEED_INGREDIENTS_BASE = [
     ("ing_1", "Norwegian Salmon Fillet (ปลาแซลมอน)", "Seafood", 650.0, 1.0, "kg", 92.0, 80.0, 10.0, "Ocean Fresh Co."),
     ("ing_2", "Australian Wagyu Ribeye MB4/5 (เนื้อวากิว)", "Meat", 1450.0, 1.0, "kg", 95.0, 50.0, 8.0, "Prime Butcher Supply"),
     ("ing_3", "Jasmine Rice 105 (ข้าวหอมมะลิ)", "Dry Goods", 42.0, 1.0, "kg", 100.0, 150.0, 20.0, "Thai Rice Mill Ltd."),
@@ -58,8 +58,24 @@ SEED_INGREDIENTS = [
     ("ing_40", "Italian Ladyfingers Savoiardi (บิสกิตเลดี้ฟิงเกอร์แท้)", "Bakery", 85.0, 1.0, "pack", 100.0, 80.0, 15.0, "Vicenzi Bakery Italy"),
 ]
 
-# All 30 Recipes
-SEED_RECIPES = [
+# Expansion Batch v2: 10 New Signature Gourmet Ingredients (ing_41 .. ing_50)
+SEED_INGREDIENTS_V2 = [
+    ("ing_41", "Hokkaido Uni Bafun (ไข่หอยเม่นฮอกไกโดเกรดพรีเมียม)", "Seafood", 2800.0, 250.0, "g", 98.0, 400.0, 150.0, "Hokkaido Seafood Direct"),
+    ("ing_42", "Bluefin Tuna Akami Sashimi Grade (ทูน่าบลูฟินอากามิ)", "Seafood", 1650.0, 1.0, "kg", 92.0, 25.0, 6.0, "Toyosu Market Direct"),
+    ("ing_43", "French Duck Breast Magret (อกเป็ดฝรั่งเศสมากเรต์)", "Meat", 680.0, 1.0, "kg", 90.0, 32.0, 8.0, "Rougié Gourmet France"),
+    ("ing_44", "Japanese Mentaiko Spicy Cod Roe (ไข่ปลาเมนไทโกะฮากาตะ)", "Seafood", 1150.0, 1.0, "kg", 96.0, 14.0, 4.0, "Fukuoka Gourmet Import"),
+    ("ing_45", "Italian Mascarpone Cheese (มาสคาร์โปเนชีสอิตาเลียน)", "Dairy", 460.0, 1.0, "kg", 100.0, 22.0, 5.0, "Caseificio Italiano"),
+    ("ing_46", "Sicilian Roasted Pistachio Paste (พาสต้าพิสตาชิโอซิซิลีแท้)", "Specialty", 1480.0, 1.0, "kg", 100.0, 12.0, 3.0, "Bronte Nut Imports"),
+    ("ing_47", "Fresh Nam Dok Mai Mango (มะม่วงน้ำดอกไม้สุกคัดเกรด)", "Produce", 110.0, 1.0, "kg", 72.0, 45.0, 10.0, "Royal Project Foundation"),
+    ("ing_48", "Japanese Yuzu Ponzu & Truffle Soy Glaze (ซอสพอนสึยูซุโชยุทรัฟเฟิล)", "Oil & Condiments", 420.0, 1.0, "L", 100.0, 28.0, 6.0, "Tokyo Gourmet Direct"),
+    ("ing_49", "Artisan Butter Brioche Bun (ขนมปังบริยอชเนยสดโฮมเมด)", "Bakery", 28.0, 1.0, "pcs", 100.0, 95.0, 20.0, "Bridor Gourmet France"),
+    ("ing_50", "Cold-Pressed Strawberry & Rose Purée (เพียวเร่สตรอว์เบอร์รีและกุหลาบ)", "Beverage", 340.0, 1.0, "L", 100.0, 38.0, 8.0, "Chiang Mai Berry Farm"),
+]
+
+SEED_INGREDIENTS = SEED_INGREDIENTS_BASE + SEED_INGREDIENTS_V2
+
+# Base 30 Recipes
+SEED_RECIPES_BASE = [
     ("rec_1", "Pan-Seared Norwegian Salmon (สเต๊กแซลมอนย่าง)", "Main Course", 490.0, 30.0, 380, [("ing_1", 180, "g"), ("ing_4", 20, "ml"), ("ing_9", 80, "g")]),
     ("rec_2", "Truffle Cream Fettuccine (เฟตตูชินีครีมทรัฟเฟิล)", "Pasta", 380.0, 30.0, 430, [("ing_5", 15, "g"), ("ing_6", 120, "ml"), ("ing_7", 30, "g")]),
     ("rec_3", "Wagyu Ribeye MB4/5 Steak (สเต๊กวากิวริบอาย)", "Steak", 1450.0, 32.0, 85, [("ing_2", 250, "g"), ("ing_4", 20, "ml")]),
@@ -92,14 +108,24 @@ SEED_RECIPES = [
     ("rec_30", "Crispy Bacon & Truffle Carbonara (สปาเก็ตตี้คาโบนาร่าเบคอนกรอบทรัฟเฟิล)", "Main Course", 320.0, 28.0, 520, [("ing_20", 120, "g"), ("ing_12", 60, "g"), ("ing_13", 2, "pcs"), ("ing_7", 30, "g"), ("ing_29", 15, "ml")]),
 ]
 
+# Expansion Batch v2: 10 New Signature Fusion Menus (rec_31 .. rec_40)
+SEED_RECIPES_V2 = [
+    ("rec_31", "Uni & Hokkaido Scallop Cold Capellini (คาเปลลินีเย็นไข่หอยเม่นและหอยเชลล์ฮอกไกโด)", "Pasta", 1190.0, 30.0, 145, [("ing_41", 20, "g"), ("ing_30", 60, "g"), ("ing_20", 90, "g"), ("ing_48", 20, "ml"), ("ing_29", 8, "ml")]),
+    ("rec_32", "Crispy Skin Duck Breast with Yuzu Glaze (อกเป็ดฝรั่งเศสหนังกรอบซอสส้มยูซุ)", "Main Course", 620.0, 30.0, 260, [("ing_43", 200, "g"), ("ing_22", 25, "ml"), ("ing_14", 20, "g"), ("ing_9", 60, "g")]),
+    ("rec_33", "Creamy Mentaiko & Tiger Prawn Spaghetti (สปาเก็ตตี้ครีมไข่ปลาเมนไทโกะกุ้งลายเสือ)", "Pasta", 420.0, 32.0, 485, [("ing_20", 110, "g"), ("ing_44", 35, "g"), ("ing_8", 100, "g"), ("ing_6", 80, "ml"), ("ing_14", 15, "g")]),
+    ("rec_34", "Wagyu A5 Brioche Katsu Sando (แซนด์วิชเนื้อวากิว A5 บริยอชซอสทรัฟเฟิล)", "Main Course", 1090.0, 34.0, 115, [("ing_38", 110, "g"), ("ing_49", 1, "pcs"), ("ing_5", 10, "g"), ("ing_14", 15, "g")]),
+    ("rec_35", "Bluefin Tuna Tataki with Truffle Ponzu (ทูน่าบลูฟินทาทากิซอสพอนสึทรัฟเฟิล)", "Appetizer", 690.0, 32.0, 175, [("ing_42", 110, "g"), ("ing_48", 25, "ml"), ("ing_26", 50, "g"), ("ing_17", 40, "g")]),
+    ("rec_36", "Mentaiko Truffle Crispy Fries (เฟรนช์ฟรายส์ซอสเมนไทโกะทรัฟเฟิล)", "Appetizer", 245.0, 30.0, 540, [("ing_28", 180, "g"), ("ing_44", 25, "g"), ("ing_29", 8, "ml"), ("ing_7", 15, "g")]),
+    ("rec_37", "Sicilian Pistachio Mascarpone Tiramisu (ทีรามิสุพิสตาชิโอซิซิลีมาสคาร์โปเน)", "Dessert", 340.0, 30.0, 390, [("ing_45", 70, "g"), ("ing_46", 25, "g"), ("ing_40", 0.5, "pack"), ("ing_6", 40, "ml")]),
+    ("rec_38", "Nam Dok Mai Mango Passion Pavlova (พาฟโลวามะม่วงน้ำดอกไม้ซอสเสาวรส)", "Dessert", 240.0, 28.0, 410, [("ing_47", 140, "g"), ("ing_27", 35, "ml"), ("ing_6", 60, "ml"), ("ing_45", 35, "g")]),
+    ("rec_39", "Pistachio Cream Brioche French Toast (บริยอชเฟรนช์โทสต์ครีมพิสตาชิโอ)", "Bakery", 295.0, 30.0, 340, [("ing_49", 1, "pcs"), ("ing_46", 20, "g"), ("ing_45", 40, "g"), ("ing_14", 15, "g"), ("ing_13", 1, "pcs")]),
+    ("rec_40", "Strawberry Rose Uji Matcha Cloud (มัทฉะสตรอว์เบอร์รีกุหลาบคลาวด์เย็น)", "Beverage", 210.0, 28.0, 590, [("ing_21", 4, "g"), ("ing_50", 35, "ml"), ("ing_15", 140, "ml"), ("ing_39", 20, "ml")]),
+]
 
-def seed_database_if_empty(db: Session) -> None:
-    if db.query(Ingredient).count() > 0:
-        return
+SEED_RECIPES = SEED_RECIPES_BASE + SEED_RECIPES_V2
 
-    now = datetime.now(timezone.utc)
 
-    # 1. Insert 40 Ingredients
+def _insert_ingredients(db: Session, items: list[tuple]) -> None:
     for (
         ing_id,
         name,
@@ -111,26 +137,27 @@ def seed_database_if_empty(db: Session) -> None:
         stock,
         min_alert,
         supplier,
-    ) in SEED_INGREDIENTS:
+    ) in items:
         cost_per_base = UnitConverter.compute_cost_per_base_unit(price, qty, unit)
         db.add(
             Ingredient(
                 id=ing_id,
                 name=name,
                 category=category,
-                purchase_price=price,
-                purchase_quantity=qty,
+                purchase_price=Decimal(str(price)),
+                purchase_quantity=Decimal(str(qty)),
                 purchase_unit=unit,
-                cost_per_base_unit=cost_per_base,
-                yield_percent=yield_pct,
-                current_stock=stock,
-                min_stock_alert=min_alert,
+                cost_per_base_unit=Decimal(str(cost_per_base)),
+                yield_percent=Decimal(str(yield_pct)),
+                current_stock=Decimal(str(stock)),
+                min_stock_alert=Decimal(str(min_alert)),
                 supplier=supplier,
             )
         )
     db.flush()
 
-    # 2. Insert 30 Recipes + RecipeIngredients + SalesLogs
+
+def _insert_recipes(db: Session, recipes: list[tuple], now: datetime) -> None:
     for (
         rec_id,
         name,
@@ -139,14 +166,14 @@ def seed_database_if_empty(db: Session) -> None:
         target_pct,
         units_sold,
         items,
-    ) in SEED_RECIPES:
+    ) in recipes:
         db.add(
             Recipe(
                 id=rec_id,
                 name=name,
                 category=category,
-                selling_price=selling_price,
-                target_cost_percent=target_pct,
+                selling_price=Decimal(str(selling_price)),
+                target_cost_percent=Decimal(str(target_pct)),
                 units_sold_monthly=units_sold,
             )
         )
@@ -156,14 +183,145 @@ def seed_database_if_empty(db: Session) -> None:
                 RecipeIngredient(
                     recipe_id=rec_id,
                     ingredient_id=ing_id,
-                    quantity_used=qty_used,
+                    quantity_used=Decimal(str(qty_used)),
                     unit=unit_used,
                 )
             )
         db.add(SalesLog(recipe_id=rec_id, quantity_sold=units_sold, period=now))
 
-    # 3. Insert 3 Sample Completed Orders for Sales History & Initial Persisted KDS Queue
-    sample_orders = [
+
+def _insert_orders(db: Session, sample_orders: list[tuple]) -> None:
+    for ord_num, table, ord_type, kds_status, created_at, o_items in sample_orders:
+        total_amt = sum(q * p for _, _, q, p, _, _ in o_items)
+        total_cost = sum(q * c for _, _, q, _, c, _ in o_items)
+        order = Order(
+            order_number=ord_num,
+            table_number=table,
+            order_type=ord_type,
+            total_amount=Decimal(str(round(total_amt, 2))),
+            total_cost=Decimal(str(round(total_cost, 2))),
+            status="COMPLETED",
+            kds_status=kds_status,
+            created_at=created_at,
+        )
+        db.add(order)
+        db.flush()
+        for rid, rname, qty, ppu, cpu, note in o_items:
+            db.add(
+                OrderItem(
+                    order_id=order.id,
+                    recipe_id=rid,
+                    recipe_name=rname,
+                    quantity=qty,
+                    price_per_unit=Decimal(str(ppu)),
+                    cost_per_unit=Decimal(str(cpu)),
+                    note=note,
+                    created_at=created_at,
+                )
+            )
+
+
+def _build_v2_sample_orders(now: datetime) -> list[tuple]:
+    return [
+        (
+            "ORD-7804",
+            "โต๊ะ 02",
+            "ทานที่ร้าน (Dine-In)",
+            "SERVED",
+            now - timedelta(minutes=85),
+            [
+                ("rec_31", "Uni & Hokkaido Scallop Cold Capellini (คาเปลลินีเย็นไข่หอยเม่นและหอยเชลล์ฮอกไกโด)", 1, 1190.0, 332.48, "เสิร์ฟเย็นจัด"),
+                ("rec_32", "Crispy Skin Duck Breast with Yuzu Glaze (อกเป็ดฝรั่งเศสหนังกรอบซอสส้มยูซุ)", 1, 620.0, 185.83, "หนังกรอบพิเศษ"),
+                ("rec_40", "Strawberry Rose Uji Matcha Cloud (มัทฉะสตรอว์เบอร์รีกุหลาบคลาวด์เย็น)", 2, 210.0, 57.96, "หวานน้อย 50%"),
+            ],
+        ),
+        (
+            "ORD-7805",
+            "VIP-01",
+            "ทานที่ร้าน (Dine-In)",
+            "SERVED",
+            now - timedelta(minutes=52),
+            [
+                ("rec_34", "Wagyu A5 Brioche Katsu Sando (แซนด์วิชเนื้อวากิว A5 บริยอชซอสทรัฟเฟิล)", 1, 1090.0, 415.08, "หั่น 4 ชิ้น"),
+                ("rec_35", "Bluefin Tuna Tataki with Truffle Ponzu (ทูน่าบลูฟินทาทากิซอสพอนสึทรัฟเฟิล)", 1, 690.0, 232.03, ""),
+                ("rec_37", "Sicilian Pistachio Mascarpone Tiramisu (ทีรามิสุพิสตาชิโอซิซิลีมาสคาร์โปเน)", 2, 340.0, 119.10, ""),
+            ],
+        ),
+        (
+            "ORD-7806",
+            "โต๊ะ 06",
+            "ทานที่ร้าน (Dine-In)",
+            "READY",
+            now - timedelta(minutes=18),
+            [
+                ("rec_33", "Creamy Mentaiko & Tiger Prawn Spaghetti (สปาเก็ตตี้ครีมไข่ปลาเมนไทโกะกุ้งลายเสือ)", 2, 420.0, 136.03, "เผ็ดกลาง"),
+                ("rec_36", "Mentaiko Truffle Crispy Fries (เฟรนช์ฟรายส์ซอสเมนไทโกะทรัฟเฟิล)", 1, 245.0, 70.38, ""),
+                ("rec_38", "Nam Dok Mai Mango Passion Pavlova (พาฟโลวามะม่วงน้ำดอกไม้ซอสเสาวรส)", 1, 240.0, 58.39, ""),
+            ],
+        ),
+        (
+            "ORD-7807",
+            "รับกลับบ้าน (Takeaway)",
+            "กลับบ้าน (Takeaway)",
+            "COOKING",
+            now - timedelta(minutes=4),
+            [
+                ("rec_39", "Pistachio Cream Brioche French Toast (บริยอชเฟรนช์โทสต์ครีมพิสตาชิโอ)", 2, 295.0, 85.40, "แยกครีมพิสตาชิโอ"),
+                ("rec_40", "Strawberry Rose Uji Matcha Cloud (มัทฉะสตรอว์เบอร์รีกุหลาบคลาวด์เย็น)", 2, 210.0, 57.96, "แยกน้ำแข็ง"),
+            ],
+        ),
+    ]
+
+
+def _insert_v2_stock_movements(db: Session, now: datetime) -> None:
+    ing_map = {
+        i.id: i
+        for i in db.query(Ingredient)
+        .filter(Ingredient.id.in_(["ing_41", "ing_43", "ing_44", "ing_46", "ing_47"]))
+        .all()
+    }
+    v2_samples = [
+        ("ing_41", "RESTOCK", Decimal("250.00"), Decimal("150.00"), Decimal("400.00"), "PO-2026-092", "Manager", "รับเข้าไข่หอยเม่นฮอกไกโดล็อตใหม่ทางเครื่องบิน", now - timedelta(hours=4)),
+        ("ing_43", "ORDER_DEDUCT", Decimal("-0.20"), Decimal("32.20"), Decimal("32.00"), "#ORD-7804", "Cashier (POS)", "ตัดสต็อกอัตโนมัติตามสูตร BOM (โต๊ะ 02)", now - timedelta(minutes=85)),
+        ("ing_44", "ORDER_DEDUCT", Decimal("-0.10"), Decimal("14.10"), Decimal("14.00"), "#ORD-7806", "Cashier (POS)", "ตัดสต็อกอัตโนมัติตามสูตร BOM (โต๊ะ 06)", now - timedelta(minutes=18)),
+        ("ing_47", "WASTE", Decimal("-1.20"), Decimal("46.20"), Decimal("45.00"), "WASTE-PM02", "Manager", "คัดออกมะม่วงน้ำดอกไม้สุกงอมเกินเกณฑ์", now - timedelta(hours=1, minutes=20)),
+        ("ing_46", "ADJUSTMENT", Decimal("-0.15"), Decimal("12.15"), Decimal("12.00"), "STOCK-AUDIT", "Manager", "ตรวจนับยอดพาสต้าพิสตาชิโอจริงประจำวัน", now - timedelta(minutes=45)),
+    ]
+    for ing_id, m_type, qty, before, after, ref, actor, note, ts in v2_samples:
+        ing = ing_map.get(ing_id)
+        if not ing:
+            continue
+        db.add(
+            StockMovement(
+                ingredient_id=ing.id,
+                ingredient_name=ing.name,
+                movement_type=m_type,
+                quantity_change=qty,
+                unit=ing.purchase_unit,
+                balance_before=before,
+                balance_after=after,
+                reference_code=ref,
+                actor_role=actor,
+                note=note,
+                created_at=ts,
+            )
+        )
+
+
+def seed_database_if_empty(db: Session) -> None:
+    if db.query(Ingredient).count() > 0:
+        return
+
+    now = datetime.now(timezone.utc)
+
+    # 1. Insert all 50 Ingredients (40 base + 10 signature expansion)
+    _insert_ingredients(db, SEED_INGREDIENTS)
+
+    # 2. Insert all 40 Recipes + RecipeIngredients + SalesLogs
+    _insert_recipes(db, SEED_RECIPES, now)
+
+    # 3. Insert 7 Sample Completed Orders (3 base + 4 v2 expansion)
+    base_orders = [
         (
             "ORD-7801",
             "โต๊ะ 04",
@@ -198,35 +356,7 @@ def seed_database_if_empty(db: Session) -> None:
             ],
         ),
     ]
-
-    for ord_num, table, ord_type, kds_status, created_at, o_items in sample_orders:
-        total_amt = sum(q * p for _, _, q, p, _, _ in o_items)
-        total_cost = sum(q * c for _, _, q, _, c, _ in o_items)
-        order = Order(
-            order_number=ord_num,
-            table_number=table,
-            order_type=ord_type,
-            total_amount=round(total_amt, 2),
-            total_cost=round(total_cost, 2),
-            status="COMPLETED",
-            kds_status=kds_status,
-            created_at=created_at,
-        )
-        db.add(order)
-        db.flush()
-        for rid, rname, qty, ppu, cpu, note in o_items:
-            db.add(
-                OrderItem(
-                    order_id=order.id,
-                    recipe_id=rid,
-                    recipe_name=rname,
-                    quantity=qty,
-                    price_per_unit=ppu,
-                    cost_per_unit=cpu,
-                    note=note,
-                    created_at=created_at,
-                )
-            )
+    _insert_orders(db, base_orders + _build_v2_sample_orders(now))
 
     db.commit()
     seed_stock_movements_if_empty(db)
@@ -273,4 +403,36 @@ def seed_stock_movements_if_empty(db: Session) -> None:
                 created_at=ts,
             )
         )
+    _insert_v2_stock_movements(db, now)
+    db.commit()
+
+
+def seed_expanded_menu_v2_if_missing(db: Session) -> None:
+    """
+    Idempotently appends the v2 Signature Menu expansion (ing_41..50, rec_31..40,
+    ORD-7804..7807, and 5 audit entries) into an existing PostgreSQL database
+    without modifying any existing stocks, orders, or demo low-stock items.
+    """
+    if db.query(Ingredient).filter(Ingredient.id == "ing_41").first() is not None:
+        return
+
+    now = datetime.now(timezone.utc)
+    existing_ing_ids = {row[0] for row in db.query(Ingredient.id).all()}
+    new_ings = [item for item in SEED_INGREDIENTS_V2 if item[0] not in existing_ing_ids]
+    if new_ings:
+        _insert_ingredients(db, new_ings)
+
+    existing_rec_ids = {row[0] for row in db.query(Recipe.id).all()}
+    new_recs = [rec for rec in SEED_RECIPES_V2 if rec[0] not in existing_rec_ids]
+    if new_recs:
+        _insert_recipes(db, new_recs, now)
+
+    existing_ord_nums = {row[0] for row in db.query(Order.order_number).all()}
+    new_orders = [
+        o for o in _build_v2_sample_orders(now) if o[0] not in existing_ord_nums
+    ]
+    if new_orders:
+        _insert_orders(db, new_orders)
+
+    _insert_v2_stock_movements(db, now)
     db.commit()

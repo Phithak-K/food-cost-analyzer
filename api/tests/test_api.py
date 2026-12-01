@@ -38,11 +38,20 @@ def test_health_and_seeded_catalog(client: TestClient):
 
     ing_res = client.get("/api/ingredients")
     assert ing_res.status_code == 200
-    assert ing_res.json()["count"] == 40
+    assert ing_res.json()["count"] == 50
 
     rec_res = client.get("/api/recipes")
     assert rec_res.status_code == 200
-    assert rec_res.json()["count"] == 30
+    rec_body = rec_res.json()
+    assert rec_body["count"] == 40
+
+    # Verify all 10 new signature menus (rec_31..rec_40) compute exact costs & canCook
+    new_menus = [r for r in rec_body["data"] if r["id"] in {f"rec_{i}" for i in range(31, 41)}]
+    assert len(new_menus) == 10
+    for menu in new_menus:
+        assert menu["totalCost"] > 0
+        assert 15.0 <= menu["foodCostPercentage"] <= 45.0
+        assert menu["canCook"] is True
 
 
 def test_demo_low_stock_max_portions_and_insufficient_block(client: TestClient):
@@ -175,7 +184,7 @@ def test_analytics_matrix_forecast_and_simulation(client: TestClient):
     matrix_res = client.get("/api/analytics/menu-matrix")
     assert matrix_res.status_code == 200
     matrix = matrix_res.json()["data"]
-    assert len(matrix["items"]) >= 30
+    assert len(matrix["items"]) >= 40
     assert matrix["totalRevenue"] > 0
     assert sum(matrix["quadrantCounts"].values()) == len(matrix["items"])
 
@@ -183,7 +192,7 @@ def test_analytics_matrix_forecast_and_simulation(client: TestClient):
     assert forecast_res.status_code == 200
     forecast = forecast_res.json()["data"]
     assert "NumPy" in forecast["engine"]
-    assert len(forecast["items"]) >= 40
+    assert len(forecast["items"]) >= 50
     assert len(forecast["items"][0]["projected7DayTrend"]) == 7
 
     sim_res = client.post(
