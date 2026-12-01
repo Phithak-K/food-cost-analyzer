@@ -22,9 +22,15 @@ import type { KdsTicket } from "@/types";
 type DisplayMode = "CUSTOMER" | "RUNNER" | "HYBRID";
 
 export default function BigScreenDisplayPage() {
-  const { tickets, wsStatus, updateTicketStatus, showToast } = useApp();
+  const {
+    tickets,
+    wsStatus,
+    updateTicketStatus,
+    showToast,
+    soundEnabled,
+    setSoundEnabled,
+  } = useApp();
   const [mode, setMode] = useState<DisplayMode>("HYBRID");
-  const [soundEnabled, setSoundEnabled] = useState(true);
   const [clock, setClock] = useState("");
 
   useEffect(() => {
@@ -222,7 +228,7 @@ export default function BigScreenDisplayPage() {
           </span>
 
           <button
-            onClick={() => setSoundEnabled((s) => !s)}
+            onClick={() => setSoundEnabled(!soundEnabled)}
             className="rounded-lg p-2 bg-white/5 hover:bg-white/10 text-slate-300"
             title="เปิด/ปิดเสียงแจ้งเตือน"
           >

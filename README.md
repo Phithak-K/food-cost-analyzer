@@ -1,6 +1,6 @@
 # MenuEng Pro v2 — Next.js (TypeScript) + Python FastAPI Edition
 
-> **Branch:** `feat/nextjs-fastapi` (แยกอิสระจาก `main` ซึ่งเป็นเวอร์ชัน Flutter + Express/Prisma)
+> **Stack:** Next.js 15 (TypeScript + Tailwind CSS) + Python FastAPI + PostgreSQL 16 (เวอร์ชัน Flutter + Express เดิมถูกสำรองไว้ที่ branch `legacy/flutter-express`)
 
 ระบบบริหารจัดการต้นทุนอาหาร วิเคราะห์ Menu Engineering Matrix, จุดขาย Quick POS, จอครัว KDS, จอทีวีเรียลไทม์ (TV Display), และพยากรณ์ของเสียด้วย Python + NumPy ในสไตล์ **Modern Deep Dark SaaS + Frosted Glassmorphism** (แรงบันดาลใจจาก Vercel / Linear)
 

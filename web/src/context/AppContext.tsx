@@ -51,6 +51,9 @@ interface AppContextValue {
 
   isGlossaryOpen: boolean;
   setGlossaryOpen: (open: boolean) => void;
+
+  soundEnabled: boolean;
+  setSoundEnabled: (enabled: boolean) => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -66,6 +69,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isLoadingData, setIsLoadingData] = useState<boolean>(true);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [isGlossaryOpen, setGlossaryOpen] = useState<boolean>(false);
+  const [soundEnabled, setSoundEnabledState] = useState<boolean>(true);
+  const soundEnabledRef = useRef<boolean>(true);
+
+  const setSoundEnabled = useCallback((enabled: boolean) => {
+    soundEnabledRef.current = enabled;
+    setSoundEnabledState(enabled);
+  }, []);
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -128,20 +138,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       const [h, ings, recs, kds] = await Promise.all([
         api.getHealth().catch(() => null),
-        api.getIngredients().catch(() => []),
-        api.getRecipes().catch(() => []),
-        api.getKdsTickets().catch(() => []),
+        api.getIngredients().catch(() => null),
+        api.getRecipes().catch(() => null),
+        api.getKdsTickets().catch(() => null),
       ]);
       if (h) setHealth(h);
-      if (ings.length > 0 || ingredients.length === 0) setIngredients(ings);
-      if (recs.length > 0 || recipes.length === 0) setRecipes(recs);
-      if (kds.length > 0) {
-        setTickets(kds);
-      }
+      if (ings !== null) setIngredients(ings);
+      if (recs !== null) setRecipes(recs);
+      if (kds !== null) setTickets(kds);
     } finally {
       setIsLoadingData(false);
     }
-  }, [ingredients.length, recipes.length]);
+  }, []);
 
   useEffect(() => {
     void refreshCatalog();
@@ -186,7 +194,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 ) {
                   return prev;
                 }
-                playKitchenChime();
+                if (soundEnabledRef.current) {
+                  playKitchenChime();
+                }
                 return [incoming, ...prev];
               });
               // Refresh stock counts on all open tabs when a new order arrives
@@ -207,7 +217,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                     : t
                 )
               );
-              if (status === "READY") {
+              if (status === "READY" && soundEnabledRef.current) {
                 playKitchenChime();
               }
             }
@@ -297,6 +307,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         dismissToast,
         isGlossaryOpen,
         setGlossaryOpen,
+        soundEnabled,
+        setSoundEnabled,
       }}
     >
       {children}

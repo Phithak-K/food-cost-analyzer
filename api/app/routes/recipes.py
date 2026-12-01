@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.models import Ingredient, Recipe, RecipeIngredient, SalesLog
+from app.models import Ingredient, OrderItem, Recipe, RecipeIngredient, SalesLog
 from app.schemas import RecipeCreate, RecipeUpdate
 from app.services.calculator_service import CalculatorService
 
@@ -130,6 +130,14 @@ def delete_recipe(recipe_id: str, db: Session = Depends(get_db)):
     recipe = db.query(Recipe).filter(Recipe.id == recipe_id).first()
     if not recipe:
         raise HTTPException(status_code=404, detail="Recipe not found")
+    linked_orders = (
+        db.query(OrderItem).filter(OrderItem.recipe_id == recipe_id).count()
+    )
+    if linked_orders > 0:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="ไม่สามารถลบสูตรอาหารนี้ได้ เนื่องจากมีประวัติการขายในบิลผูกอยู่",
+        )
     db.delete(recipe)
     db.commit()
     return {"success": True, "deletedId": recipe_id}

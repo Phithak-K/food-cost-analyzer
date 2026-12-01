@@ -18,7 +18,7 @@ import { AppShell } from "@/components/AppShell";
 import { InsufficientStockModal } from "@/components/InsufficientStockModal";
 import { useApp } from "@/context/AppContext";
 import { api, InsufficientStockApiError } from "@/lib/api";
-import { formatCurrency } from "@/lib/formatters";
+import { formatCurrency, toBaseUnitClient } from "@/lib/formatters";
 import type { InsufficientIngredientDetail, Recipe } from "@/types";
 
 interface CartItem {
@@ -72,11 +72,9 @@ export default function QuickPosPage() {
   const buildClientShortage = (recipe: Recipe, desiredQty: number): InsufficientIngredientDetail[] => {
     const list: InsufficientIngredientDetail[] = [];
     for (const item of recipe.items) {
-      const factor =
-        item.purchaseUnit.toLowerCase() === "kg" || item.purchaseUnit.toLowerCase() === "l"
-          ? 1000
-          : 1;
-      const required = (item.quantityUsed * desiredQty) / factor;
+      const totalBase = toBaseUnitClient(item.quantityUsed * desiredQty, item.unit);
+      const basePerStock = toBaseUnitClient(1, item.purchaseUnit);
+      const required = basePerStock > 0 ? totalBase / basePerStock : 0;
       if (item.currentStock + 1e-9 < required) {
         list.push({
           ingredientId: item.ingredientId,

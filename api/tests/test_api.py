@@ -131,8 +131,44 @@ def test_recipe_builder_crud(client: TestClient):
     assert rec["foodCostPercentage"] < 30.0
     assert rec["status"] == "EXCELLENT"
 
+    # Update recipe price and verify recomputed breakdown
+    upd_res = client.put(
+        f"/api/recipes/{rec['id']}",
+        json={
+            "name": "Hokkaido Scallop Risotto Updated",
+            "category": "Main Course",
+            "sellingPrice": 600.0,
+            "targetCostPercent": 30.0,
+            "unitsSoldMonthly": 220,
+            "items": [
+                {"ingredientId": "ing_30", "quantityUsed": 100, "unit": "g"},
+                {"ingredientId": "ing_3", "quantityUsed": 80, "unit": "g"},
+            ],
+        },
+    )
+    assert upd_res.status_code == 200
+    assert upd_res.json()["data"]["sellingPrice"] == 600.0
+
     del_res = client.delete(f"/api/recipes/{rec['id']}")
     assert del_res.status_code == 200
+
+    # Deleting a recipe with linked sales history must return 409 Conflict
+    conflict_res = client.delete("/api/recipes/rec_1")
+    assert conflict_res.status_code == 409
+
+
+def test_kds_status_rest_endpoint(client: TestClient):
+    res = client.get("/api/analytics/kds-tickets")
+    assert res.status_code == 200
+    tickets = res.json()["data"]
+    assert len(tickets) >= 3
+
+    patch_res = client.patch(
+        "/api/analytics/kds-tickets/kds_2/status",
+        json={"status": "READY", "orderNumber": "ORD-7802"},
+    )
+    assert patch_res.status_code == 200
+    assert patch_res.json()["data"]["status"] == "READY"
 
 
 def test_analytics_matrix_forecast_and_simulation(client: TestClient):

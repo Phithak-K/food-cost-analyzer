@@ -2,9 +2,9 @@ name: CI (Next.js + FastAPI)
 
 on:
   push:
-    branches: [feat/nextjs-fastapi]
+    branches: [main, feat/nextjs-fastapi]
   pull_request:
-    branches: [feat/nextjs-fastapi]
+    branches: [main, feat/nextjs-fastapi]
 
 jobs:
   api-tests:
