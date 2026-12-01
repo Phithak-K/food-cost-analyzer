@@ -1,79 +1,37 @@
-name: CI — Build, Lint & Test
+name: CI (Next.js + FastAPI)
 
 on:
   push:
-    branches: [ main, master, dev ]
+    branches: [feat/nextjs-fastapi]
   pull_request:
-    branches: [ main, master, dev ]
+    branches: [feat/nextjs-fastapi]
 
 jobs:
-  # -------------------------------------------------------------
-  # Job 1: Backend CI (TypeScript, Prisma, Lint & Tests)
-  # Displays as: CI — Build, Lint & Test / Backend (push)
-  # -------------------------------------------------------------
-  backend:
-    name: Backend
+  api-tests:
+    name: Python FastAPI Tests
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: backend
+        working-directory: api
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 20
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          node-version: 20
-          cache: 'npm'
-          cache-dependency-path: backend/package-lock.json
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: pytest -v
 
-      - name: Install Node Dependencies
-        run: npm ci
-
-      - name: Generate Prisma Client
-        run: npx prisma generate
-
-      - name: TypeScript Lint & Typecheck
-        run: npm run lint
-
-      - name: Run Backend Unit Tests
-        run: npm test
-
-  # -------------------------------------------------------------
-  # Job 2: Frontend CI (Flutter Web, Analyzer, Tests & Web Build)
-  # Displays as: CI — Build, Lint & Test / Frontend (push)
-  # -------------------------------------------------------------
-  frontend:
-    name: Frontend
+  web-build:
+    name: Next.js TypeScript Build
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: frontend
+        working-directory: web
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: 'stable'
-          cache: true
-
-      - name: Install Flutter Dependencies
-        run: flutter pub get
-
-      - name: Lint & Static Analysis (dart analyze)
-        run: flutter analyze
-
-      - name: Run Flutter Unit & Widget Tests (18 Tests)
-        run: flutter test
-
-      - name: Build Flutter Web Bundle
-        run: flutter build web --no-tree-shake-icons
+          node-version: "22"
+      - run: npm install
+      - run: npm run typecheck
+      - run: npm run build

@@ -1,7 +1,7 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: foodcost_postgres
+    container_name: menueng_postgres_v2
     restart: always
     environment:
       POSTGRES_DB: foodcost_db
@@ -17,23 +17,35 @@ services:
       timeout: 5s
       retries: 5
 
-  backend:
+  api:
     build:
-      context: ./backend
+      context: ./api
       dockerfile: Dockerfile
-    container_name: foodcost_backend
+    container_name: menueng_fastapi
     restart: always
     environment:
-      DATABASE_URL: "postgresql://dev_user:dev_password@postgres:5432/foodcost_db?schema=public"
-      PORT: 5000
+      DATABASE_URL: "postgresql+psycopg://dev_user:dev_password@postgres:5432/foodcost_db"
+      ALLOW_SQLITE_FALLBACK: "false"
+      PORT: 8000
     ports:
-      - "5000:5000"
-    volumes:
-      - ./backend/src:/app/src
+      - "8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
-    command: sh -c "npx prisma db push && npx prisma db seed && npm run dev"
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: "http://localhost:8000"
+        NEXT_PUBLIC_WS_URL: "ws://localhost:8000/ws"
+    container_name: menueng_nextjs
+    restart: always
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
 
 volumes:
   foodcost_pgdata:

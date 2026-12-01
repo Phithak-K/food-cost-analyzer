@@ -1,0 +1,538 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ReferenceLine,
+  ResponsiveContainer,
+  Scatter,
+  ScatterChart,
+  Tooltip,
+  XAxis,
+  YAxis,
+  ZAxis,
+} from "recharts";
+import {
+  Download,
+  Flame,
+  Puzzle,
+  RefreshCw,
+  Star,
+  TrendingDown,
+  TrendingUp,
+  Wallet,
+  Percent,
+} from "lucide-react";
+import { AppShell } from "@/components/AppShell";
+import { useApp } from "@/context/AppContext";
+import { api } from "@/lib/api";
+import { formatCurrency, formatNumber, formatPercent } from "@/lib/formatters";
+import type { MenuMatrixAnalytics, MenuMatrixItem } from "@/types";
+
+const QUADRANT_COLORS: Record<MenuMatrixItem["quadrant"], string> = {
+  STAR: "#10B981",
+  PLOWHORSE: "#F59E0B",
+  PUZZLE: "#8B5CF6",
+  DOG: "#F43F5E",
+};
+
+export default function DashboardPage() {
+  const { showToast } = useApp();
+  const [matrix, setMatrix] = useState<MenuMatrixAnalytics | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [selectedQuadrant, setSelectedQuadrant] = useState<
+    "ALL" | MenuMatrixItem["quadrant"]
+  >("ALL");
+
+  const loadMatrix = async () => {
+    setLoading(true);
+    try {
+      const data = await api.getMenuMatrix();
+      setMatrix(data);
+    } catch {
+      showToast("ไม่สามารถโหลดข้อมูล Menu Matrix จาก FastAPI ได้", "danger");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadMatrix();
+  }, []);
+
+  const exportCsv = () => {
+    if (!matrix) return;
+    const headers = [
+      "Recipe",
+      "Category",
+      "Quadrant",
+      "SellingPrice",
+      "FoodCost",
+      "FoodCostPct",
+      "Margin",
+      "MonthlyUnits",
+      "MonthlyProfit",
+    ];
+    const rows = matrix.items.map((i) => [
+      `"${i.name.replace(/"/g, '""')}"`,
+      i.category,
+      i.quadrant,
+      i.sellingPrice,
+      i.totalCost,
+      i.foodCostPercentage,
+      i.contributionMargin,
+      i.unitsSold,
+      i.totalProfit,
+    ]);
+    const csv =
+      "\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `menueng_matrix_report_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("ส่งออกรายงาน Menu Matrix CSV สำเร็จ", "success");
+  };
+
+  const filteredItems =
+    matrix?.items.filter(
+      (i) => selectedQuadrant === "ALL" || i.quadrant === selectedQuadrant
+    ) || [];
+
+  return (
+    <AppShell>
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-extrabold text-white tracking-tight">
+              ภาพรวมธุรกิจ & Menu Engineering Matrix
+            </h1>
+            <p className="text-xs text-slate-400 mt-1">
+              วิเคราะห์ความสามารถในการทำกำไรตามหลัก Kasavana & Smith คำนวณสดจาก Python FastAPI
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <button onClick={loadMatrix} className="btn-ghost text-xs">
+              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+              รีเฟรชข้อมูล
+            </button>
+            <button onClick={exportCsv} className="btn-primary text-xs">
+              <Download className="h-4 w-4" />
+              Export CSV Report
+            </button>
+          </div>
+        </div>
+
+        {/* KPI Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div className="glass-card glass-card-hover p-5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-400">
+                รายได้คาดการณ์ต่อเดือน
+              </span>
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+                <Wallet className="h-4 w-4" />
+              </div>
+            </div>
+            <p className="mt-3 text-2xl font-extrabold text-white">
+              {matrix ? formatCurrency(matrix.totalRevenue) : "—"}
+            </p>
+            <p className="mt-1 text-[11px] text-emerald-400 font-semibold">
+              จากทั้งหมด {matrix?.items.length ?? 0} เมนูในระบบ
+            </p>
+          </div>
+
+          <div className="glass-card glass-card-hover p-5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-400">
+                กำไรขั้นต้นรวม (Gross Profit)
+              </span>
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#00F5A0]/15 text-[#00F5A0]">
+                <TrendingUp className="h-4 w-4" />
+              </div>
+            </div>
+            <p className="mt-3 text-2xl font-extrabold text-[#00F5A0]">
+              {matrix ? formatCurrency(matrix.totalGrossProfit) : "—"}
+            </p>
+            <p className="mt-1 text-[11px] text-slate-400">
+              กำไรเฉลี่ย {matrix ? formatCurrency(matrix.averageContributionMargin) : "—"} / จาน
+            </p>
+          </div>
+
+          <div className="glass-card glass-card-hover p-5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-400">
+                Food Cost % เฉลี่ยทั้งร้าน
+              </span>
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+                <Percent className="h-4 w-4" />
+              </div>
+            </div>
+            <p
+              className={`mt-3 text-2xl font-extrabold ${
+                (matrix?.overallFoodCostPercentage ?? 0) <= 32
+                  ? "text-emerald-400"
+                  : "text-amber-400"
+              }`}
+            >
+              {matrix ? formatPercent(matrix.overallFoodCostPercentage) : "—"}
+            </p>
+            <p className="mt-1 text-[11px] text-slate-400">
+              เกณฑ์มาตรฐานร้านอาหาร: 25% – 32%
+            </p>
+          </div>
+
+          <div className="glass-card glass-card-hover p-5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-400">
+                เมนู Star / เมนูต้องปรับปรุง (Dog)
+              </span>
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-500/15 text-purple-400">
+                <Star className="h-4 w-4" />
+              </div>
+            </div>
+            <p className="mt-3 text-2xl font-extrabold text-white">
+              <span className="text-emerald-400">
+                {matrix?.quadrantCounts.stars ?? 0}
+              </span>{" "}
+              <span className="text-slate-600 text-lg">/</span>{" "}
+              <span className="text-rose-400">
+                {matrix?.quadrantCounts.dogs ?? 0}
+              </span>
+            </p>
+            <p className="mt-1 text-[11px] text-slate-400">
+              Plowhorse {matrix?.quadrantCounts.plowhorses ?? 0} • Puzzle{" "}
+              {matrix?.quadrantCounts.puzzles ?? 0}
+            </p>
+          </div>
+        </div>
+
+        {/* Charts Grid */}
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+          {/* Scatter Plot: Kasavana & Smith Matrix */}
+          <div className="xl:col-span-7 glass-card p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div>
+                <h2 className="text-base font-bold text-white">
+                  Kasavana & Smith Menu Matrix (Scatter Plot)
+                </h2>
+                <p className="text-xs text-slate-400">
+                  แกนนอน: ยอดขาย/เดือน (เฉลี่ย {matrix?.averageUnitsSold ?? 0}) • แกนตั้ง: กำไรต่อจาน (เฉลี่ย {matrix ? formatCurrency(matrix.averageContributionMargin) : "—"})
+                </p>
+              </div>
+              <div className="flex items-center gap-3 text-[11px] font-semibold">
+                <span className="flex items-center gap-1.5 text-emerald-400">
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Star
+                </span>
+                <span className="flex items-center gap-1.5 text-amber-400">
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Plowhorse
+                </span>
+                <span className="flex items-center gap-1.5 text-purple-400">
+                  <span className="h-2.5 w-2.5 rounded-full bg-purple-500" /> Puzzle
+                </span>
+                <span className="flex items-center gap-1.5 text-rose-400">
+                  <span className="h-2.5 w-2.5 rounded-full bg-rose-500" /> Dog
+                </span>
+              </div>
+            </div>
+
+            <div className="h-[340px] w-full">
+              {matrix && (
+                <ResponsiveContainer width="100%" height="100%">
+                  <ScatterChart margin={{ top: 15, right: 20, bottom: 15, left: 10 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                    <XAxis
+                      type="number"
+                      dataKey="unitsSold"
+                      name="ยอดขาย/เดือน"
+                      stroke="#94A3B8"
+                      tick={{ fill: "#94A3B8", fontSize: 11 }}
+                    />
+                    <YAxis
+                      type="number"
+                      dataKey="contributionMargin"
+                      name="กำไรต่อจาน"
+                      stroke="#94A3B8"
+                      tick={{ fill: "#94A3B8", fontSize: 11 }}
+                      tickFormatter={(v) => `฿${v}`}
+                    />
+                    <ZAxis type="number" dataKey="totalRevenue" range={[80, 320]} />
+                    <ReferenceLine
+                      x={matrix.averageUnitsSold}
+                      stroke="#64748B"
+                      strokeDasharray="4 4"
+                    />
+                    <ReferenceLine
+                      y={matrix.averageContributionMargin}
+                      stroke="#64748B"
+                      strokeDasharray="4 4"
+                    />
+                    <Tooltip
+                      cursor={{ strokeDasharray: "3 3" }}
+                      content={({ active, payload }) => {
+                        if (!active || !payload?.length) return null;
+                        const item = payload[0].payload as MenuMatrixItem;
+                        return (
+                          <div className="rounded-xl bg-[#0F172A] border border-white/15 p-3 shadow-2xl text-xs space-y-1">
+                            <p className="font-bold text-white">{item.name}</p>
+                            <p
+                              className="font-bold"
+                              style={{ color: QUADRANT_COLORS[item.quadrant] }}
+                            >
+                              {item.quadrantName}
+                            </p>
+                            <p className="text-slate-300">
+                              ยอดขาย: <strong>{formatNumber(item.unitsSold)}</strong> จาน/เดือน
+                            </p>
+                            <p className="text-slate-300">
+                              กำไรต่อจาน:{" "}
+                              <strong className="text-emerald-400">
+                                {formatCurrency(item.contributionMargin)}
+                              </strong>{" "}
+                              (FC {item.foodCostPercentage}%)
+                            </p>
+                          </div>
+                        );
+                      }}
+                    />
+                    <Scatter data={matrix.items}>
+                      {matrix.items.map((entry) => (
+                        <Cell
+                          key={entry.recipeId}
+                          fill={QUADRANT_COLORS[entry.quadrant]}
+                          fillOpacity={0.85}
+                        />
+                      ))}
+                    </Scatter>
+                  </ScatterChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          </div>
+
+          {/* Bar Chart: Revenue vs Profit by Category */}
+          <div className="xl:col-span-5 glass-card p-5">
+            <h2 className="text-base font-bold text-white mb-1">
+              รายได้ & กำไรแยกตามหมวดหมู่
+            </h2>
+            <p className="text-xs text-slate-400 mb-4">
+              เปรียบเทียบยอดขายรวมกับกำไรขั้นต้นรายเดือนในแต่ละหมวดอาหาร
+            </p>
+            <div className="h-[340px] w-full">
+              {matrix && (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={matrix.categoryBreakdown}
+                    margin={{ top: 10, right: 10, left: 0, bottom: 25 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                    <XAxis
+                      dataKey="category"
+                      stroke="#94A3B8"
+                      tick={{ fill: "#94A3B8", fontSize: 10 }}
+                      angle={-20}
+                      textAnchor="end"
+                    />
+                    <YAxis
+                      stroke="#94A3B8"
+                      tick={{ fill: "#94A3B8", fontSize: 11 }}
+                      tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#0F172A",
+                        border: "1px solid rgba(255,255,255,0.12)",
+                        borderRadius: "12px",
+                        fontSize: "12px",
+                      }}
+                      formatter={(val: number) => formatCurrency(val)}
+                    />
+                    <Bar
+                      dataKey="revenue"
+                      name="รายได้รวม"
+                      fill="#38BDF8"
+                      radius={[6, 6, 0, 0]}
+                    />
+                    <Bar
+                      dataKey="profit"
+                      name="กำไรขั้นต้น"
+                      fill="#10B981"
+                      radius={[6, 6, 0, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* 4-Quadrant Strategy Cards */}
+        {matrix && (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+            {[
+              {
+                key: "STAR" as const,
+                title: "Star (ดาวเด่น)",
+                count: matrix.quadrantCounts.stars,
+                desc: matrix.recommendations.starStrategy,
+                icon: Star,
+                color: "text-emerald-400",
+                border: "border-emerald-500/30",
+                bg: "bg-emerald-500/10",
+              },
+              {
+                key: "PLOWHORSE" as const,
+                title: "Plowhorse (ม้างาน)",
+                count: matrix.quadrantCounts.plowhorses,
+                desc: matrix.recommendations.plowhorseStrategy,
+                icon: Flame,
+                color: "text-amber-400",
+                border: "border-amber-500/30",
+                bg: "bg-amber-500/10",
+              },
+              {
+                key: "PUZZLE" as const,
+                title: "Puzzle (ปริศนา)",
+                count: matrix.quadrantCounts.puzzles,
+                desc: matrix.recommendations.puzzleStrategy,
+                icon: Puzzle,
+                color: "text-purple-400",
+                border: "border-purple-500/30",
+                bg: "bg-purple-500/10",
+              },
+              {
+                key: "DOG" as const,
+                title: "Dog (ปรับปรุง/ตัดออก)",
+                count: matrix.quadrantCounts.dogs,
+                desc: matrix.recommendations.dogStrategy,
+                icon: TrendingDown,
+                color: "text-rose-400",
+                border: "border-rose-500/30",
+                bg: "bg-rose-500/10",
+              },
+            ].map((q) => {
+              const Icon = q.icon;
+              const active = selectedQuadrant === q.key;
+              return (
+                <button
+                  key={q.key}
+                  onClick={() =>
+                    setSelectedQuadrant(active ? "ALL" : q.key)
+                  }
+                  className={`text-left glass-card p-4 transition-all ${
+                    active ? `${q.border} ${q.bg}` : "hover:border-white/20"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className={`inline-flex items-center gap-2 text-sm font-bold ${q.color}`}>
+                      <Icon className="h-4 w-4" />
+                      {q.title}
+                    </span>
+                    <span className={`text-lg font-extrabold ${q.color}`}>
+                      {q.count}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    {q.desc}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Matrix Ranking Table */}
+        <div className="glass-card overflow-hidden">
+          <div className="px-5 py-4 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-white">
+                ตารางจัดอันดับประสิทธิภาพเมนู ({filteredItems.length} รายการ)
+              </h2>
+              <p className="text-xs text-slate-400">
+                คลิกการ์ด Quadrant ด้านบนเพื่อกรองเฉพาะกลุ่มเมนูที่ต้องการวิเคราะห์
+              </p>
+            </div>
+            {selectedQuadrant !== "ALL" && (
+              <button
+                onClick={() => setSelectedQuadrant("ALL")}
+                className="btn-ghost text-xs py-1.5"
+              >
+                แสดงทุกกลุ่ม
+              </button>
+            )}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-white/[0.03] text-slate-400 uppercase text-[11px]">
+                <tr>
+                  <th className="px-5 py-3">ชื่อเมนู</th>
+                  <th className="px-4 py-3">กลุ่ม Matrix</th>
+                  <th className="px-4 py-3 text-right">ราคาขาย</th>
+                  <th className="px-4 py-3 text-right">ต้นทุน</th>
+                  <th className="px-4 py-3 text-right">Food Cost %</th>
+                  <th className="px-4 py-3 text-right">กำไร/จาน</th>
+                  <th className="px-4 py-3 text-right">ยอดขาย/เดือน</th>
+                  <th className="px-5 py-3 text-right">กำไรรวม/เดือน</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.06]">
+                {filteredItems.map((item) => (
+                  <tr key={item.recipeId} className="hover:bg-white/[0.03] transition">
+                    <td className="px-5 py-3.5">
+                      <p className="font-bold text-slate-100">{item.name}</p>
+                      <p className="text-[11px] text-slate-500">{item.category}</p>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span
+                        className="inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold border"
+                        style={{
+                          color: QUADRANT_COLORS[item.quadrant],
+                          backgroundColor: `${QUADRANT_COLORS[item.quadrant]}18`,
+                          borderColor: `${QUADRANT_COLORS[item.quadrant]}40`,
+                        }}
+                      >
+                        {item.quadrantName}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 text-right font-semibold text-slate-200">
+                      {formatCurrency(item.sellingPrice)}
+                    </td>
+                    <td className="px-4 py-3.5 text-right text-slate-400">
+                      {formatCurrency(item.totalCost, 2)}
+                    </td>
+                    <td
+                      className={`px-4 py-3.5 text-right font-bold ${
+                        item.foodCostPercentage <= 30
+                          ? "text-emerald-400"
+                          : item.foodCostPercentage <= 35
+                          ? "text-amber-400"
+                          : "text-rose-400"
+                      }`}
+                    >
+                      {formatPercent(item.foodCostPercentage)}
+                    </td>
+                    <td className="px-4 py-3.5 text-right font-bold text-[#00F5A0]">
+                      {formatCurrency(item.contributionMargin)}
+                    </td>
+                    <td className="px-4 py-3.5 text-right text-slate-200">
+                      {formatNumber(item.unitsSold)}
+                    </td>
+                    <td className="px-5 py-3.5 text-right font-extrabold text-white">
+                      {formatCurrency(item.totalProfit)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </AppShell>
+  );
+}

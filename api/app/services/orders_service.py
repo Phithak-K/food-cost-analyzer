@@ -1,0 +1,227 @@
+from datetime import datetime, timezone
+from typing import Any
+
+from sqlalchemy.orm import Session, joinedload
+
+from app.models import Ingredient, Order, OrderItem, Recipe, RecipeIngredient, SalesLog
+from app.schemas import CreateOrderInput
+from app.utils.unit_converter import UnitConverter
+
+
+class InsufficientStockError(Exception):
+    def __init__(self, message: str, insufficient_items: list[dict[str, Any]]):
+        super().__init__(message)
+        self.message = message
+        self.insufficient_items = insufficient_items
+
+
+class OrdersService:
+    @staticmethod
+    def serialize_order(order: Order) -> dict[str, Any]:
+        total_amount = float(order.total_amount)
+        total_cost = float(order.total_cost)
+        total_profit = total_amount - total_cost
+        food_cost_pct = (total_cost / total_amount) * 100.0 if total_amount > 0 else 0.0
+
+        return {
+            "id": order.id,
+            "orderNumber": order.order_number,
+            "tableNumber": order.table_number,
+            "orderType": order.order_type,
+            "totalAmount": round(total_amount, 2),
+            "totalCost": round(total_cost, 2),
+            "totalProfit": round(total_profit, 2),
+            "foodCostPercentage": round(food_cost_pct, 2),
+            "status": order.status,
+            "createdAt": order.created_at.isoformat() if order.created_at else datetime.now(timezone.utc).isoformat(),
+            "items": [
+                {
+                    "id": item.id,
+                    "recipeId": item.recipe_id,
+                    "recipeName": item.recipe_name,
+                    "quantity": int(item.quantity),
+                    "pricePerUnit": round(float(item.price_per_unit), 2),
+                    "costPerUnit": round(float(item.cost_per_unit), 2),
+                    "subtotal": round(float(item.price_per_unit) * int(item.quantity), 2),
+                    "profit": round(
+                        (float(item.price_per_unit) - float(item.cost_per_unit)) * int(item.quantity),
+                        2,
+                    ),
+                }
+                for item in order.items
+            ],
+        }
+
+    @classmethod
+    def create_order(cls, db: Session, payload: CreateOrderInput) -> dict[str, Any]:
+        recipe_ids = list({i.recipeId for i in payload.items})
+        recipes = (
+            db.query(Recipe)
+            .options(joinedload(Recipe.ingredients).joinedload(RecipeIngredient.ingredient))
+            .filter(Recipe.id.in_(recipe_ids))
+            .all()
+        )
+        recipe_map = {r.id: r for r in recipes}
+
+        for rid in recipe_ids:
+            if rid not in recipe_map:
+                raise ValueError(f"Recipe not found with ID: {rid}")
+
+        # 1. Aggregate ingredient consumption across all ordered items (BOM explosion)
+        ingredient_consumption: dict[str, dict[str, Any]] = {}
+        total_order_amount = 0.0
+        total_order_cost = 0.0
+        prepared_items: list[dict[str, Any]] = []
+
+        for item in payload.items:
+            recipe = recipe_map[item.recipeId]
+            selling_price = float(recipe.selling_price)
+            single_recipe_cost = 0.0
+
+            for ri in recipe.ingredients:
+                ing = ri.ingredient
+                if not ing:
+                    continue
+                item_cost = UnitConverter.calculate_item_cost(
+                    float(ing.cost_per_base_unit),
+                    float(ri.quantity_used),
+                    ri.unit,
+                    float(ing.yield_percent),
+                )
+                single_recipe_cost += item_cost
+
+                total_qty_used = float(ri.quantity_used) * int(item.quantity)
+                qty_in_stock_unit = UnitConverter.convert(
+                    total_qty_used, ri.unit, ing.purchase_unit
+                )
+
+                if ing.id in ingredient_consumption:
+                    ingredient_consumption[ing.id]["requiredStock"] += qty_in_stock_unit
+                else:
+                    ingredient_consumption[ing.id] = {
+                        "ingredient": ing,
+                        "id": ing.id,
+                        "name": ing.name,
+                        "purchaseUnit": ing.purchase_unit,
+                        "currentStock": float(ing.current_stock),
+                        "requiredStock": qty_in_stock_unit,
+                    }
+
+            price_per_unit = round(selling_price, 2)
+            cost_per_unit = round(single_recipe_cost, 2)
+            total_order_amount += price_per_unit * int(item.quantity)
+            total_order_cost += cost_per_unit * int(item.quantity)
+
+            prepared_items.append(
+                {
+                    "recipeId": recipe.id,
+                    "recipeName": recipe.name,
+                    "category": recipe.category,
+                    "quantity": int(item.quantity),
+                    "pricePerUnit": price_per_unit,
+                    "costPerUnit": cost_per_unit,
+                    "note": item.note,
+                }
+            )
+
+        # 2. Validate stock sufficiency atomically
+        insufficient_list: list[dict[str, Any]] = []
+        for entry in ingredient_consumption.values():
+            if entry["currentStock"] + 1e-9 < entry["requiredStock"]:
+                insufficient_list.append(
+                    {
+                        "ingredientId": entry["id"],
+                        "name": entry["name"],
+                        "availableStock": round(entry["currentStock"], 2),
+                        "requiredStock": round(entry["requiredStock"], 2),
+                        "unit": entry["purchaseUnit"],
+                    }
+                )
+
+        if insufficient_list:
+            descriptions = ", ".join(
+                f'"{i["name"]}" (คงเหลือ {i["availableStock"]} {i["unit"]}, ต้องการ {i["requiredStock"]} {i["unit"]})'
+                for i in insufficient_list
+            )
+            raise InsufficientStockError(
+                f"วัตถุดิบไม่เพียงพอสำหรับการตัดสต็อก: {descriptions}",
+                insufficient_list,
+            )
+
+        # 3. Deduct stock atomically
+        for entry in ingredient_consumption.values():
+            ing: Ingredient = entry["ingredient"]
+            remaining = max(0.0, entry["currentStock"] - entry["requiredStock"])
+            ing.current_stock = round(remaining, 2)
+
+        # 4. Create Order & OrderItems
+        order_number = (
+            payload.orderNumber
+            or f"ORD-{str(int(datetime.now(timezone.utc).timestamp() * 1000))[-5:]}"
+        )
+        table_number = (
+            "รับกลับบ้าน (Takeaway)"
+            if "กลับบ้าน" in payload.orderType or "takeaway" in payload.orderType.lower()
+            else payload.tableNumber
+        )
+
+        order = Order(
+            order_number=order_number,
+            table_number=table_number,
+            order_type=payload.orderType,
+            total_amount=round(total_order_amount, 2),
+            total_cost=round(total_order_cost, 2),
+            status="COMPLETED",
+        )
+        db.add(order)
+        db.flush()
+
+        for pi in prepared_items:
+            db.add(
+                OrderItem(
+                    order_id=order.id,
+                    recipe_id=pi["recipeId"],
+                    recipe_name=pi["recipeName"],
+                    quantity=pi["quantity"],
+                    price_per_unit=pi["pricePerUnit"],
+                    cost_per_unit=pi["costPerUnit"],
+                )
+            )
+            rec = recipe_map[pi["recipeId"]]
+            rec.units_sold_monthly = int(rec.units_sold_monthly) + pi["quantity"]
+            db.add(
+                SalesLog(
+                    recipe_id=rec.id,
+                    quantity_sold=int(rec.units_sold_monthly),
+                    period=datetime.now(timezone.utc),
+                )
+            )
+
+        db.commit()
+        db.refresh(order)
+
+        # Build KDS ticket payload for WebSocket broadcast
+        kds_ticket = {
+            "id": f"kds_{order.id[:8]}",
+            "orderId": order.id,
+            "orderNumber": order.order_number,
+            "tableNumber": order.table_number,
+            "orderType": order.order_type,
+            "createdAt": order.created_at.isoformat(),
+            "status": "COOKING",
+            "items": [
+                {
+                    "recipeId": pi["recipeId"],
+                    "recipeName": pi["recipeName"],
+                    "category": pi["category"],
+                    "quantity": pi["quantity"],
+                    "note": pi.get("note") or "",
+                }
+                for pi in prepared_items
+            ],
+        }
+
+        return {
+            "order": cls.serialize_order(order),
+            "kdsTicket": kds_ticket,
+        }

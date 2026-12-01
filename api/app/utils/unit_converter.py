@@ -1,0 +1,126 @@
+from enum import Enum
+
+
+class UnitType(str, Enum):
+    MASS = "mass"  # Base unit: gram (g)
+    VOLUME = "volume"  # Base unit: milliliter (ml)
+    COUNT = "count"  # Base unit: pieces (pcs)
+    UNKNOWN = "unknown"
+
+
+class UnitConverter:
+    MASS_TO_GRAM: dict[str, float] = {
+        "g": 1.0,
+        "gram": 1.0,
+        "grams": 1.0,
+        "kg": 1000.0,
+        "kilogram": 1000.0,
+        "kilograms": 1000.0,
+        "mg": 0.001,
+        "milligram": 0.001,
+        "oz": 28.3495,
+        "ounce": 28.3495,
+        "lb": 453.592,
+        "pound": 453.592,
+    }
+
+    VOLUME_TO_ML: dict[str, float] = {
+        "ml": 1.0,
+        "milliliter": 1.0,
+        "milliliters": 1.0,
+        "l": 1000.0,
+        "liter": 1000.0,
+        "liters": 1000.0,
+        "cl": 10.0,
+        "centiliter": 10.0,
+        "tsp": 5.0,
+        "teaspoon": 5.0,
+        "tbsp": 15.0,
+        "tablespoon": 15.0,
+        "cup": 240.0,
+        "fl oz": 29.5735,
+        "floz": 29.5735,
+    }
+
+    COUNT_TO_PCS: dict[str, float] = {
+        "pcs": 1.0,
+        "pc": 1.0,
+        "piece": 1.0,
+        "pieces": 1.0,
+        "unit": 1.0,
+        "units": 1.0,
+        "can": 1.0,
+        "bottle": 1.0,
+        "pack": 1.0,
+        "egg": 1.0,
+        "ฟอง": 1.0,
+        "ชิ้น": 1.0,
+        "slice": 1.0,
+        "doz": 12.0,
+        "dozen": 12.0,
+    }
+
+    @classmethod
+    def get_unit_type(cls, unit: str) -> UnitType:
+        normalized = unit.strip().lower()
+        if normalized in cls.MASS_TO_GRAM:
+            return UnitType.MASS
+        if normalized in cls.VOLUME_TO_ML:
+            return UnitType.VOLUME
+        if normalized in cls.COUNT_TO_PCS:
+            return UnitType.COUNT
+        return UnitType.UNKNOWN
+
+    @classmethod
+    def get_base_unit_name(cls, unit: str) -> str:
+        unit_type = cls.get_unit_type(unit)
+        if unit_type == UnitType.MASS:
+            return "g"
+        if unit_type == UnitType.VOLUME:
+            return "ml"
+        if unit_type == UnitType.COUNT:
+            return "pcs"
+        return unit.strip().lower()
+
+    @classmethod
+    def to_base_unit(cls, quantity: float, unit: str) -> float:
+        normalized = unit.strip().lower()
+        if normalized in cls.MASS_TO_GRAM:
+            return quantity * cls.MASS_TO_GRAM[normalized]
+        if normalized in cls.VOLUME_TO_ML:
+            return quantity * cls.VOLUME_TO_ML[normalized]
+        if normalized in cls.COUNT_TO_PCS:
+            return quantity * cls.COUNT_TO_PCS[normalized]
+        return quantity
+
+    @classmethod
+    def convert(cls, quantity: float, from_unit: str, to_unit: str) -> float:
+        if from_unit.strip().lower() == to_unit.strip().lower():
+            return quantity
+        from_base = cls.to_base_unit(quantity, from_unit)
+        one_to_base = cls.to_base_unit(1.0, to_unit)
+        if one_to_base > 0:
+            return from_base / one_to_base
+        return quantity
+
+    @classmethod
+    def compute_cost_per_base_unit(
+        cls, purchase_price: float, purchase_quantity: float, purchase_unit: str
+    ) -> float:
+        total_base = cls.to_base_unit(purchase_quantity, purchase_unit)
+        if total_base <= 0:
+            return 0.0
+        return round(purchase_price / total_base, 6)
+
+    @classmethod
+    def calculate_item_cost(
+        cls,
+        cost_per_base_unit: float,
+        quantity_used: float,
+        unit_used: str,
+        yield_percent: float = 100.0,
+    ) -> float:
+        base_quantity = cls.to_base_unit(quantity_used, unit_used)
+        nominal_cost = base_quantity * cost_per_base_unit
+        effective_yield = (yield_percent / 100.0) if yield_percent > 0 else 1.0
+        return nominal_cost / effective_yield
