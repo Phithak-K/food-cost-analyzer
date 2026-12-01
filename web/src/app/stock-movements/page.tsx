@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  AlertTriangle,
   ArrowDownLeft,
   ArrowRight,
   Download,
@@ -16,12 +15,12 @@ import {
   ShoppingBag,
   Sliders,
   Trash2,
-  X,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { LogWasteModal } from "@/components/LogWasteModal";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
-import { formatNumber } from "@/lib/formatters";
+import { formatNumber, formatThaiDateTime } from "@/lib/formatters";
 import type {
   StockMovement,
   StockMovementSummary,
@@ -42,8 +41,7 @@ const MOVEMENT_META: Record<
   RESTOCK: {
     label: "เติมสต็อกเข้าคลัง",
     shortLabel: "เติมสต็อก",
-    badgeClass:
-      "bg-emerald-500/15 border-emerald-500/40 text-[#00F5A0]",
+    badgeClass: "bg-emerald-500/15 border-emerald-500/40 text-[#00F5A0]",
     icon: ArrowDownLeft,
   },
   ORDER_DEDUCT: {
@@ -72,28 +70,47 @@ const MOVEMENT_META: Record<
   },
 };
 
-const QUICK_WASTE_REASONS = [
-  "วัตถุดิบหมดอายุ (Expired)",
-  "ตกหล่น / ชำรุดในครัว",
-  "ตัดแต่งเสีย (Trim Waste)",
-  "คุณภาพไม่ผ่านเกณฑ์รับเข้า",
-];
-
-function formatThaiDateTime(iso: string): string {
-  try {
-    const d = new Date(iso);
-    const datePart = d.toLocaleDateString("th-TH", {
-      day: "numeric",
-      month: "short",
-      year: "2-digit",
-    });
-    const timePart = `${String(d.getHours()).padStart(2, "0")}:${String(
-      d.getMinutes()
-    ).padStart(2, "0")}`;
-    return `${datePart} • ${timePart} น.`;
-  } catch {
-    return iso;
-  }
+function exportMovementsToCsv(rows: StockMovement[]): void {
+  const headers = [
+    "Created At",
+    "Movement Type",
+    "Ingredient",
+    "Quantity Change",
+    "Unit",
+    "Balance Before",
+    "Balance After",
+    "Reference Code",
+    "Actor Role",
+    "Note",
+  ];
+  const escapeCell = (val: string | number) => {
+    const s = String(val ?? "");
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const csvRows = rows.map((m) =>
+    [
+      m.createdAt,
+      m.movementType,
+      m.ingredientName,
+      m.quantityChange,
+      m.unit,
+      m.balanceBefore,
+      m.balanceAfter,
+      m.referenceCode,
+      m.actorRole,
+      m.note,
+    ]
+      .map(escapeCell)
+      .join(",")
+  );
+  const csvContent = "\uFEFF" + [headers.join(","), ...csvRows].join("\n");
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `stock-movements-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 export default function StockMovementsPage() {
@@ -108,18 +125,10 @@ export default function StockMovementsPage() {
     adjustmentCount: 0,
   });
   const [loading, setLoading] = useState(true);
-
   const [typeFilter, setTypeFilter] = useState<FilterType>("ALL");
-  const [ingredientFilter, setIngredientFilter] = useState<string>("");
+  const [ingredientFilter, setIngredientFilter] = useState("");
   const [search, setSearch] = useState("");
-
-  // Log Waste Modal state
   const [wasteOpen, setWasteOpen] = useState(false);
-  const [wasteIngId, setWasteIngId] = useState("");
-  const [wasteAmount, setWasteAmount] = useState("0.5");
-  const [wasteRef, setWasteRef] = useState("WASTE-LOG");
-  const [wasteNote, setWasteNote] = useState(QUICK_WASTE_REASONS[0]);
-  const [submittingWaste, setSubmittingWaste] = useState(false);
 
   const loadMovements = useCallback(async () => {
     setLoading(true);
@@ -157,97 +166,16 @@ export default function StockMovementsPage() {
     );
   }, [movements, search]);
 
-  const selectedWasteIng = useMemo(
-    () => ingredients.find((i) => i.id === wasteIngId) || null,
-    [ingredients, wasteIngId]
-  );
-
-  const parsedWasteAmt = parseFloat(wasteAmount) || 0;
-  const wasteExceedsStock =
-    selectedWasteIng !== null && parsedWasteAmt > selectedWasteIng.currentStock;
-
-  const openWasteModal = () => {
-    const defaultIng =
-      ingredients.find((i) => i.currentStock > 0) || ingredients[0];
-    setWasteIngId(defaultIng?.id || "");
-    setWasteAmount(defaultIng?.purchaseUnit === "g" ? "100" : "0.5");
-    setWasteRef("WASTE-LOG");
-    setWasteNote(QUICK_WASTE_REASONS[0]);
-    setWasteOpen(true);
-  };
-
-  const handleLogWaste = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedWasteIng || parsedWasteAmt <= 0 || wasteExceedsStock) return;
-    setSubmittingWaste(true);
-    try {
-      await api.recordWaste(selectedWasteIng.id, parsedWasteAmt, {
-        referenceCode: wasteRef || "WASTE-LOG",
-        note: wasteNote || "ตัดของเสีย/วัตถุดิบชำรุด",
-      });
-      showToast(
-        `บันทึกของเสีย ${selectedWasteIng.name} -${parsedWasteAmt} ${selectedWasteIng.purchaseUnit} เรียบร้อย`,
-        "success"
-      );
-      setWasteOpen(false);
-      await Promise.all([refreshCatalog(), loadMovements()]);
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "บันทึกของเสียไม่สำเร็จ",
-        "danger"
-      );
-    } finally {
-      setSubmittingWaste(false);
-    }
-  };
-
   const handleExportCsv = () => {
     if (filteredMovements.length === 0) {
       showToast("ไม่มีข้อมูลรายการสำหรับส่งออก CSV", "info");
       return;
     }
-    const headers = [
-      "Created At",
-      "Movement Type",
-      "Ingredient",
-      "Quantity Change",
-      "Unit",
-      "Balance Before",
-      "Balance After",
-      "Reference Code",
-      "Actor Role",
-      "Note",
-    ];
-    const escapeCell = (val: string | number) => {
-      const s = String(val ?? "");
-      if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-      return s;
-    };
-    const rows = filteredMovements.map((m) =>
-      [
-        m.createdAt,
-        m.movementType,
-        m.ingredientName,
-        m.quantityChange,
-        m.unit,
-        m.balanceBefore,
-        m.balanceAfter,
-        m.referenceCode,
-        m.actorRole,
-        m.note,
-      ]
-        .map(escapeCell)
-        .join(",")
+    exportMovementsToCsv(filteredMovements);
+    showToast(
+      `ส่งออกไฟล์ CSV (${filteredMovements.length} รายการ) สำเร็จ`,
+      "success"
     );
-    const csvContent = "\uFEFF" + [headers.join(","), ...rows].join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `stock-movements-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-    showToast(`ส่งออกไฟล์ CSV (${filteredMovements.length} รายการ) สำเร็จ`, "success");
   };
 
   const filterChips: Array<{ id: FilterType; label: string; count?: number }> = [
@@ -296,7 +224,7 @@ export default function StockMovementsPage() {
               Export CSV
             </button>
             <button
-              onClick={openWasteModal}
+              onClick={() => setWasteOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500/20 border border-rose-500/45 px-4 py-2 text-xs font-extrabold text-rose-200 hover:bg-rose-500/30 transition"
             >
               <Trash2 className="h-4 w-4 text-rose-400" />
@@ -474,7 +402,8 @@ export default function StockMovementsPage() {
                   </tr>
                 ) : (
                   filteredMovements.map((m) => {
-                    const meta = MOVEMENT_META[m.movementType] || MOVEMENT_META.ADJUSTMENT;
+                    const meta =
+                      MOVEMENT_META[m.movementType] || MOVEMENT_META.ADJUSTMENT;
                     const Icon = meta.icon;
                     const isPositive = m.quantityChange >= 0;
                     return (
@@ -528,7 +457,10 @@ export default function StockMovementsPage() {
                         <td className="px-4 py-3.5 whitespace-nowrap text-slate-300 font-medium">
                           {m.actorRole}
                         </td>
-                        <td className="px-5 py-3.5 text-slate-400 max-w-xs truncate" title={m.note}>
+                        <td
+                          className="px-5 py-3.5 text-slate-400 max-w-xs truncate"
+                          title={m.note}
+                        >
                           {m.note || "-"}
                         </td>
                       </tr>
@@ -541,183 +473,16 @@ export default function StockMovementsPage() {
         </div>
       </div>
 
-      {/* Log Waste Modal */}
-      {wasteOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
-          onClick={() => setWasteOpen(false)}
-        >
-          <form
-            onSubmit={handleLogWaste}
-            onClick={(e) => e.stopPropagation()}
-            className="glass-panel w-full max-w-lg rounded-2xl p-6 space-y-4 shadow-2xl"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-400">
-                  <Flame className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-extrabold text-white">
-                    บันทึกของเสีย / วัตถุดิบชำรุด (Log Waste)
-                  </h3>
-                  <p className="text-[11px] text-slate-400">
-                    หักยอดสต็อกจริงแบบ Row-Level Lock และบันทึกลง Audit Ledger ทันที
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setWasteOpen(false)}
-                className="text-slate-400 hover:text-white"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  เลือกวัตถุดิบที่เสียหาย *
-                </label>
-                <select
-                  required
-                  value={wasteIngId}
-                  onChange={(e) => {
-                    const nextId = e.target.value;
-                    setWasteIngId(nextId);
-                    const found = ingredients.find((i) => i.id === nextId);
-                    if (found) {
-                      setWasteAmount(found.purchaseUnit === "g" ? "100" : "0.5");
-                    }
-                  }}
-                  className="input-dark"
-                >
-                  {ingredients.map((ing) => (
-                    <option key={ing.id} value={ing.id} className="bg-slate-900">
-                      {ing.name} — คงเหลือ {ing.currentStock} {ing.purchaseUnit}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    ปริมาณของเสีย ({selectedWasteIng?.purchaseUnit || "หน่วย"}) *
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    min={0.01}
-                    required
-                    value={wasteAmount}
-                    onChange={(e) => setWasteAmount(e.target.value)}
-                    className="input-dark"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    รหัสอ้างอิง (Ref Code)
-                  </label>
-                  <input
-                    type="text"
-                    value={wasteRef}
-                    onChange={(e) => setWasteRef(e.target.value)}
-                    placeholder="WASTE-LOG"
-                    className="input-dark"
-                  />
-                </div>
-              </div>
-
-              {/* Live Balance Preview */}
-              {selectedWasteIng && (
-                <div
-                  className={`rounded-xl border px-4 py-3 text-xs flex items-center justify-between ${
-                    wasteExceedsStock
-                      ? "bg-rose-500/15 border-rose-500/45 text-rose-200"
-                      : "bg-white/[0.03] border-white/10 text-slate-300"
-                  }`}
-                >
-                  {wasteExceedsStock ? (
-                    <span className="inline-flex items-center gap-1.5 font-bold">
-                      <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
-                      ปริมาณของเสียมากกว่าสต็อกคงเหลือ ({selectedWasteIng.currentStock}{" "}
-                      {selectedWasteIng.purchaseUnit})
-                    </span>
-                  ) : (
-                    <>
-                      <span>ยอดสต็อกหลังบันทึก:</span>
-                      <span className="font-bold tabular-nums">
-                        {formatNumber(selectedWasteIng.currentStock, 2)} →{" "}
-                        <span className="text-rose-300">
-                          {formatNumber(
-                            Math.max(0, selectedWasteIng.currentStock - parsedWasteAmt),
-                            2
-                          )}{" "}
-                          {selectedWasteIng.purchaseUnit}
-                        </span>
-                      </span>
-                    </>
-                  )}
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  สาเหตุ / หมายเหตุ
-                </label>
-                <div className="flex flex-wrap gap-1.5 mb-2">
-                  {QUICK_WASTE_REASONS.map((reason) => (
-                    <button
-                      key={reason}
-                      type="button"
-                      onClick={() => setWasteNote(reason)}
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold border transition ${
-                        wasteNote === reason
-                          ? "bg-rose-500/20 border-rose-500/45 text-rose-200"
-                          : "bg-white/[0.03] border-white/10 text-slate-400 hover:text-white"
-                      }`}
-                    >
-                      {reason}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  type="text"
-                  value={wasteNote}
-                  onChange={(e) => setWasteNote(e.target.value)}
-                  placeholder="ระบุรายละเอียดเพิ่มเติม..."
-                  className="input-dark"
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setWasteOpen(false)}
-                className="btn-ghost text-xs"
-              >
-                ยกเลิก
-              </button>
-              <button
-                type="submit"
-                disabled={
-                  submittingWaste ||
-                  !selectedWasteIng ||
-                  parsedWasteAmt <= 0 ||
-                  wasteExceedsStock
-                }
-                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500 px-4 py-2 text-xs font-extrabold text-white hover:bg-rose-400 disabled:opacity-40 transition"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                {submittingWaste ? "กำลังบันทึก..." : "ยืนยันตัดของเสีย"}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      <LogWasteModal
+        open={wasteOpen}
+        ingredients={ingredients}
+        onClose={() => setWasteOpen(false)}
+        onSuccess={async (msg) => {
+          showToast(msg, "success");
+          await Promise.all([refreshCatalog(), loadMovements()]);
+        }}
+        onError={(msg) => showToast(msg, "danger")}
+      />
     </AppShell>
   );
 }

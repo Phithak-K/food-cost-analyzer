@@ -1,18 +1,47 @@
 from datetime import datetime, timezone
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
 from app.models import Ingredient, OrderItem, Recipe, RecipeIngredient, SalesLog
-from app.schemas import RecipeCreate, RecipeUpdate
+from app.schemas import RecipeCreate, RecipeIngredientInput, RecipeUpdate
 from app.services.calculator_service import CalculatorService
 
 router = APIRouter(prefix="/api/recipes", tags=["Recipes & Live Costing"])
 
 
+def _attach_recipe_ingredients(
+    db: Session, recipe_id: str, items: list[RecipeIngredientInput]
+) -> None:
+    """Validates and links unique recipe ingredient rows (shared by create & update)."""
+    seen_ings: set[str] = set()
+    for item in items:
+        if item.ingredientId in seen_ings:
+            continue
+        ing = db.query(Ingredient).filter(Ingredient.id == item.ingredientId).first()
+        if not ing:
+            raise HTTPException(
+                status_code=400, detail=f"Ingredient not found: {item.ingredientId}"
+            )
+        seen_ings.add(item.ingredientId)
+        db.add(
+            RecipeIngredient(
+                recipe_id=recipe_id,
+                ingredient_id=item.ingredientId,
+                quantity_used=Decimal(str(item.quantityUsed)),
+                unit=item.unit.strip(),
+            )
+        )
+
+
 @router.get("")
-def list_recipes(category: str | None = None, search: str | None = None, db: Session = Depends(get_db)):
+def list_recipes(
+    category: str | None = None,
+    search: str | None = None,
+    db: Session = Depends(get_db),
+):
     recipes = (
         db.query(Recipe)
         .options(joinedload(Recipe.ingredients).joinedload(RecipeIngredient.ingredient))
@@ -23,7 +52,9 @@ def list_recipes(category: str | None = None, search: str | None = None, db: Ses
         recipes = [r for r in recipes if r.category.lower() == category.lower()]
     if search:
         q = search.strip().lower()
-        recipes = [r for r in recipes if q in r.name.lower() or q in r.category.lower()]
+        recipes = [
+            r for r in recipes if q in r.name.lower() or q in r.category.lower()
+        ]
     data = [CalculatorService.build_recipe_response(r) for r in recipes]
     return {"success": True, "count": len(data), "data": data}
 
@@ -41,8 +72,8 @@ def create_recipe(payload: RecipeCreate, db: Session = Depends(get_db)):
     recipe = Recipe(
         name=payload.name.strip(),
         category=payload.category.strip(),
-        selling_price=payload.sellingPrice,
-        target_cost_percent=payload.targetCostPercent,
+        selling_price=Decimal(str(payload.sellingPrice)),
+        target_cost_percent=Decimal(str(payload.targetCostPercent)),
         units_sold_monthly=payload.unitsSoldMonthly,
     )
     if payload.id:
@@ -50,24 +81,7 @@ def create_recipe(payload: RecipeCreate, db: Session = Depends(get_db)):
     db.add(recipe)
     db.flush()
 
-    seen_ings: set[str] = set()
-    for item in payload.items:
-        if item.ingredientId in seen_ings:
-            continue
-        ing = db.query(Ingredient).filter(Ingredient.id == item.ingredientId).first()
-        if not ing:
-            raise HTTPException(
-                status_code=400, detail=f"Ingredient not found: {item.ingredientId}"
-            )
-        seen_ings.add(item.ingredientId)
-        db.add(
-            RecipeIngredient(
-                recipe_id=recipe.id,
-                ingredient_id=item.ingredientId,
-                quantity_used=item.quantityUsed,
-                unit=item.unit.strip(),
-            )
-        )
+    _attach_recipe_ingredients(db, recipe.id, payload.items)
 
     db.add(
         SalesLog(
@@ -83,7 +97,9 @@ def create_recipe(payload: RecipeCreate, db: Session = Depends(get_db)):
 
 
 @router.put("/{recipe_id}")
-def update_recipe(recipe_id: str, payload: RecipeUpdate, db: Session = Depends(get_db)):
+def update_recipe(
+    recipe_id: str, payload: RecipeUpdate, db: Session = Depends(get_db)
+):
     recipe = db.query(Recipe).filter(Recipe.id == recipe_id).first()
     if not recipe:
         raise HTTPException(status_code=404, detail="Recipe not found")
@@ -93,32 +109,17 @@ def update_recipe(recipe_id: str, payload: RecipeUpdate, db: Session = Depends(g
     if payload.category is not None:
         recipe.category = payload.category.strip()
     if payload.sellingPrice is not None:
-        recipe.selling_price = payload.sellingPrice
+        recipe.selling_price = Decimal(str(payload.sellingPrice))
     if payload.targetCostPercent is not None:
-        recipe.target_cost_percent = payload.targetCostPercent
+        recipe.target_cost_percent = Decimal(str(payload.targetCostPercent))
     if payload.unitsSoldMonthly is not None:
         recipe.units_sold_monthly = payload.unitsSoldMonthly
 
     if payload.items is not None:
-        db.query(RecipeIngredient).filter(RecipeIngredient.recipe_id == recipe.id).delete()
-        seen_ings: set[str] = set()
-        for item in payload.items:
-            if item.ingredientId in seen_ings:
-                continue
-            ing = db.query(Ingredient).filter(Ingredient.id == item.ingredientId).first()
-            if not ing:
-                raise HTTPException(
-                    status_code=400, detail=f"Ingredient not found: {item.ingredientId}"
-                )
-            seen_ings.add(item.ingredientId)
-            db.add(
-                RecipeIngredient(
-                    recipe_id=recipe.id,
-                    ingredient_id=item.ingredientId,
-                    quantity_used=item.quantityUsed,
-                    unit=item.unit.strip(),
-                )
-            )
+        db.query(RecipeIngredient).filter(
+            RecipeIngredient.recipe_id == recipe.id
+        ).delete()
+        _attach_recipe_ingredients(db, recipe.id, payload.items)
 
     db.commit()
     breakdown = CalculatorService.get_recipe_cost_breakdown(db, recipe.id)

@@ -16,6 +16,10 @@ class InsufficientStockError(Exception):
         self.insufficient_items = insufficient_items
 
 
+def _dec2(value: float | Decimal) -> Decimal:
+    return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
 class OrdersService:
     @staticmethod
     def serialize_order(order: Order) -> dict[str, Any]:
@@ -35,7 +39,11 @@ class OrdersService:
             "foodCostPercentage": round(food_cost_pct, 2),
             "status": order.status,
             "kdsStatus": order.kds_status,
-            "createdAt": order.created_at.isoformat() if order.created_at else datetime.now(timezone.utc).isoformat(),
+            "createdAt": (
+                order.created_at.isoformat()
+                if order.created_at
+                else datetime.now(timezone.utc).isoformat()
+            ),
             "items": [
                 {
                     "id": item.id,
@@ -44,9 +52,12 @@ class OrdersService:
                     "quantity": int(item.quantity),
                     "pricePerUnit": round(float(item.price_per_unit), 2),
                     "costPerUnit": round(float(item.cost_per_unit), 2),
-                    "subtotal": round(float(item.price_per_unit) * int(item.quantity), 2),
+                    "subtotal": round(
+                        float(item.price_per_unit) * int(item.quantity), 2
+                    ),
                     "profit": round(
-                        (float(item.price_per_unit) - float(item.cost_per_unit)) * int(item.quantity),
+                        (float(item.price_per_unit) - float(item.cost_per_unit))
+                        * int(item.quantity),
                         2,
                     ),
                 }
@@ -54,10 +65,48 @@ class OrdersService:
             ],
         }
 
-    @classmethod
-    def create_order(cls, db: Session, payload: CreateOrderInput) -> dict[str, Any]:
+    @staticmethod
+    def serialize_kds_ticket(
+        order: Order,
+        category_map: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "id": f"kds_{order.id[:8]}",
+            "orderId": order.id,
+            "orderNumber": order.order_number,
+            "tableNumber": order.table_number,
+            "orderType": order.order_type,
+            "createdAt": (
+                order.created_at.isoformat()
+                if order.created_at
+                else datetime.now(timezone.utc).isoformat()
+            ),
+            "status": order.kds_status,
+            "items": [
+                {
+                    "recipeId": item.recipe_id,
+                    "recipeName": item.recipe_name,
+                    "category": (
+                        category_map.get(item.recipe_id)
+                        if category_map and item.recipe_id in category_map
+                        else (item.recipe.category if item.recipe else "Main Course")
+                    ),
+                    "quantity": int(item.quantity),
+                    "note": item.note or "",
+                }
+                for item in order.items
+            ],
+        }
+
+    @staticmethod
+    def _load_recipes_and_lock_ingredients(
+        db: Session, payload: CreateOrderInput
+    ) -> tuple[dict[str, Recipe], dict[str, Ingredient]]:
+        """
+        Loads ordered recipes and acquires deadlock-safe Pessimistic Row-Level Locks
+        (ORDER BY ingredients.id ASC ... FOR UPDATE) on every required ingredient.
+        """
         recipe_ids = sorted({i.recipeId for i in payload.items})
-        # 1. Load recipes & BOM links ONLY (defer Ingredient load until FOR UPDATE lock)
         recipes = (
             db.query(Recipe)
             .options(joinedload(Recipe.ingredients))
@@ -71,8 +120,6 @@ class OrdersService:
             if rid not in recipe_map:
                 raise ValueError(f"Recipe not found with ID: {rid}")
 
-        # 2. Collect all ingredient IDs needed and acquire Pessimistic Row-Level Locks
-        #    sorted strictly by ingredient.id ASC to prevent Deadlocks under concurrent POS checkouts.
         sorted_ing_ids = sorted(
             {
                 ri.ingredient_id
@@ -93,11 +140,19 @@ class OrdersService:
             )
             locked_ing_map = {ing.id: ing for ing in locked_ingredients}
 
-        # 3. Aggregate ingredient consumption from freshly locked Ingredient rows (BOM explosion)
+        return recipe_map, locked_ing_map
+
+    @staticmethod
+    def _aggregate_bom_and_totals(
+        payload: CreateOrderInput,
+        recipe_map: dict[str, Recipe],
+        locked_ing_map: dict[str, Ingredient],
+    ) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]], Decimal, Decimal]:
+        """Explodes recipe BOMs into ingredient demand and computes exact order totals."""
         ingredient_consumption: dict[str, dict[str, Any]] = {}
+        prepared_items: list[dict[str, Any]] = []
         total_order_amount = Decimal("0.00")
         total_order_cost = Decimal("0.00")
-        prepared_items: list[dict[str, Any]] = []
 
         for item in payload.items:
             recipe = recipe_map[item.recipeId]
@@ -133,8 +188,8 @@ class OrdersService:
                         "requiredStock": qty_in_stock_unit,
                     }
 
-            price_per_unit = selling_price.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-            cost_per_unit = single_recipe_cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            price_per_unit = _dec2(selling_price)
+            cost_per_unit = _dec2(single_recipe_cost)
             total_order_amount += price_per_unit * Decimal(item.quantity)
             total_order_cost += cost_per_unit * Decimal(item.quantity)
 
@@ -150,7 +205,18 @@ class OrdersService:
                 }
             )
 
-        # 4. Validate stock sufficiency atomically under held row locks
+        return (
+            ingredient_consumption,
+            prepared_items,
+            total_order_amount,
+            total_order_cost,
+        )
+
+    @staticmethod
+    def _validate_stock_sufficiency(
+        db: Session, ingredient_consumption: dict[str, dict[str, Any]]
+    ) -> None:
+        """Validates locked ingredient balances and releases locks immediately on shortage."""
         insufficient_list: list[dict[str, Any]] = []
         for entry in ingredient_consumption.values():
             if entry["currentStock"] + 1e-9 < entry["requiredStock"]:
@@ -165,7 +231,6 @@ class OrdersService:
                 )
 
         if insufficient_list:
-            # Release PostgreSQL row locks immediately on shortage
             db.rollback()
             descriptions = ", ".join(
                 f'"{i["name"]}" (คงเหลือ {i["availableStock"]} {i["unit"]}, ต้องการ {i["requiredStock"]} {i["unit"]})'
@@ -176,7 +241,96 @@ class OrdersService:
                 insufficient_list,
             )
 
-        # 5. Deduct stock atomically, log StockMovements & persist Order inside the same locked transaction
+    @staticmethod
+    def _deduct_stock_and_record_movements(
+        db: Session,
+        ingredient_consumption: dict[str, dict[str, Any]],
+        order_number: str,
+        table_number: str,
+    ) -> None:
+        """Atomically deducts locked stock using Decimal math and writes audit rows."""
+        for entry in ingredient_consumption.values():
+            ing: Ingredient = entry["ingredient"]
+            balance_before = _dec2(ing.current_stock)
+            req_dec = _dec2(entry["requiredStock"])
+            remaining_dec = _dec2(balance_before - req_dec)
+            if remaining_dec < Decimal("0.00") and abs(remaining_dec) <= Decimal("0.01"):
+                remaining_dec = Decimal("0.00")
+            ing.current_stock = remaining_dec
+            actual_delta = _dec2(remaining_dec - balance_before)
+            db.add(
+                StockMovement(
+                    ingredient_id=ing.id,
+                    ingredient_name=ing.name,
+                    movement_type="ORDER_DEDUCT",
+                    quantity_change=actual_delta,
+                    unit=ing.purchase_unit,
+                    balance_before=balance_before,
+                    balance_after=remaining_dec,
+                    reference_code=f"#{order_number}",
+                    actor_role="Cashier (POS)",
+                    note=f"ตัดสต็อกอัตโนมัติตามสูตร BOM ({table_number})",
+                )
+            )
+
+    @staticmethod
+    def _persist_order_and_sales_logs(
+        db: Session,
+        payload: CreateOrderInput,
+        order_number: str,
+        table_number: str,
+        total_amount: Decimal,
+        total_cost: Decimal,
+        prepared_items: list[dict[str, Any]],
+        recipe_map: dict[str, Recipe],
+    ) -> Order:
+        """Persists Order, OrderItems, and updated SalesLog rows inside the active transaction."""
+        order = Order(
+            order_number=order_number,
+            table_number=table_number,
+            order_type=payload.orderType,
+            total_amount=_dec2(total_amount),
+            total_cost=_dec2(total_cost),
+            status="COMPLETED",
+            kds_status="COOKING",
+        )
+        db.add(order)
+        db.flush()
+
+        for pi in prepared_items:
+            db.add(
+                OrderItem(
+                    order_id=order.id,
+                    recipe_id=pi["recipeId"],
+                    recipe_name=pi["recipeName"],
+                    quantity=pi["quantity"],
+                    price_per_unit=pi["pricePerUnit"],
+                    cost_per_unit=pi["costPerUnit"],
+                    note=pi.get("note") or "",
+                )
+            )
+            rec = recipe_map[pi["recipeId"]]
+            rec.units_sold_monthly = int(rec.units_sold_monthly) + pi["quantity"]
+            db.add(
+                SalesLog(
+                    recipe_id=rec.id,
+                    quantity_sold=int(rec.units_sold_monthly),
+                    period=datetime.now(timezone.utc),
+                )
+            )
+        return order
+
+    @classmethod
+    def create_order(cls, db: Session, payload: CreateOrderInput) -> dict[str, Any]:
+        recipe_map, locked_ing_map = cls._load_recipes_and_lock_ingredients(db, payload)
+        (
+            ingredient_consumption,
+            prepared_items,
+            total_order_amount,
+            total_order_cost,
+        ) = cls._aggregate_bom_and_totals(payload, recipe_map, locked_ing_map)
+        cls._validate_stock_sufficiency(db, ingredient_consumption)
+
         try:
             order_number = (
                 payload.orderNumber
@@ -184,132 +338,34 @@ class OrdersService:
             )
             table_number = (
                 "รับกลับบ้าน (Takeaway)"
-                if "กลับบ้าน" in payload.orderType or "takeaway" in payload.orderType.lower()
+                if "กลับบ้าน" in payload.orderType
+                or "takeaway" in payload.orderType.lower()
                 else payload.tableNumber
             )
 
-            for entry in ingredient_consumption.values():
-                ing: Ingredient = entry["ingredient"]
-                balance_before = Decimal(str(ing.current_stock)).quantize(
-                    Decimal("0.01"), rounding=ROUND_HALF_UP
-                )
-                req_dec = Decimal(str(entry["requiredStock"])).quantize(
-                    Decimal("0.01"), rounding=ROUND_HALF_UP
-                )
-                remaining_dec = (balance_before - req_dec).quantize(
-                    Decimal("0.01"), rounding=ROUND_HALF_UP
-                )
-                if remaining_dec < Decimal("0.00") and abs(remaining_dec) <= Decimal("0.01"):
-                    remaining_dec = Decimal("0.00")
-                ing.current_stock = remaining_dec
-                actual_delta = (remaining_dec - balance_before).quantize(
-                    Decimal("0.01"), rounding=ROUND_HALF_UP
-                )
-                db.add(
-                    StockMovement(
-                        ingredient_id=ing.id,
-                        ingredient_name=ing.name,
-                        movement_type="ORDER_DEDUCT",
-                        quantity_change=actual_delta,
-                        unit=ing.purchase_unit,
-                        balance_before=balance_before,
-                        balance_after=remaining_dec,
-                        reference_code=f"#{order_number}",
-                        actor_role="Cashier (POS)",
-                        note=f"ตัดสต็อกอัตโนมัติตามสูตร BOM ({table_number})",
-                    )
-                )
-
-            order = Order(
-                order_number=order_number,
-                table_number=table_number,
-                order_type=payload.orderType,
-                total_amount=total_order_amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
-                total_cost=total_order_cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
-                status="COMPLETED",
-                kds_status="COOKING",
+            cls._deduct_stock_and_record_movements(
+                db, ingredient_consumption, order_number, table_number
             )
-            db.add(order)
-            db.flush()
-
-            for pi in prepared_items:
-                db.add(
-                    OrderItem(
-                        order_id=order.id,
-                        recipe_id=pi["recipeId"],
-                        recipe_name=pi["recipeName"],
-                        quantity=pi["quantity"],
-                        price_per_unit=pi["pricePerUnit"],
-                        cost_per_unit=pi["costPerUnit"],
-                        note=pi.get("note") or "",
-                    )
-                )
-                rec = recipe_map[pi["recipeId"]]
-                rec.units_sold_monthly = int(rec.units_sold_monthly) + pi["quantity"]
-                db.add(
-                    SalesLog(
-                        recipe_id=rec.id,
-                        quantity_sold=int(rec.units_sold_monthly),
-                        period=datetime.now(timezone.utc),
-                    )
-                )
-
+            order = cls._persist_order_and_sales_logs(
+                db,
+                payload,
+                order_number,
+                table_number,
+                total_order_amount,
+                total_order_cost,
+                prepared_items,
+                recipe_map,
+            )
             db.commit()
             db.refresh(order)
         except Exception:
             db.rollback()
             raise
 
-        # Build KDS ticket payload for WebSocket broadcast
-        kds_ticket = {
-            "id": f"kds_{order.id[:8]}",
-            "orderId": order.id,
-            "orderNumber": order.order_number,
-            "tableNumber": order.table_number,
-            "orderType": order.order_type,
-            "createdAt": order.created_at.isoformat(),
-            "status": order.kds_status,
-            "items": [
-                {
-                    "recipeId": pi["recipeId"],
-                    "recipeName": pi["recipeName"],
-                    "category": pi["category"],
-                    "quantity": pi["quantity"],
-                    "note": pi.get("note") or "",
-                }
-                for pi in prepared_items
-            ],
-        }
-
+        category_map = {r.id: r.category for r in recipe_map.values()}
         return {
             "order": cls.serialize_order(order),
-            "kdsTicket": kds_ticket,
-        }
-
-    @staticmethod
-    def serialize_kds_ticket(order: Order) -> dict[str, Any]:
-        return {
-            "id": f"kds_{order.id[:8]}",
-            "orderId": order.id,
-            "orderNumber": order.order_number,
-            "tableNumber": order.table_number,
-            "orderType": order.order_type,
-            "createdAt": (
-                order.created_at.isoformat()
-                if order.created_at
-                else datetime.now(timezone.utc).isoformat()
-            ),
-            "status": order.kds_status,
-            "items": [
-                {
-                    "recipeId": item.recipe_id,
-                    "recipeName": item.recipe_name,
-                    "category": item.recipe.category if item.recipe else "Main Course",
-                    "quantity": int(item.quantity),
-                    "note": item.note or "",
-                }
-                for item in order.items
-            ],
+            "kdsTicket": cls.serialize_kds_ticket(order, category_map=category_map),
         }
 
     @classmethod
@@ -342,7 +398,6 @@ class OrdersService:
         ]
 
         order: Order | None = None
-        # 1. Exact ID match
         if ticket_id:
             order = (
                 db.query(Order)
@@ -351,7 +406,6 @@ class OrdersService:
                 .populate_existing()
                 .first()
             )
-        # 2. Match by order_number (supports '#ORD-7802' or 'ORD-7802')
         if not order and candidates:
             order = (
                 db.query(Order)
@@ -361,7 +415,6 @@ class OrdersService:
                 .populate_existing()
                 .first()
             )
-        # 3. Match by 'kds_<id_prefix>' format
         if not order and ticket_id.startswith("kds_"):
             prefix = ticket_id[4:]
             if prefix:
@@ -380,7 +433,6 @@ class OrdersService:
         order.kds_status = normalized_status
         db.commit()
 
-        # Reload with items + recipe categories for complete KDS ticket response
         refreshed = (
             db.query(Order)
             .options(joinedload(Order.items).joinedload(OrderItem.recipe))

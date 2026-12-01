@@ -27,6 +27,23 @@ export function formatThaiTime(iso: string): string {
   }
 }
 
+export function formatThaiDateTime(iso: string): string {
+  try {
+    const d = new Date(iso);
+    const datePart = d.toLocaleDateString("th-TH", {
+      day: "numeric",
+      month: "short",
+      year: "2-digit",
+    });
+    const timePart = `${String(d.getHours()).padStart(2, "0")}:${String(
+      d.getMinutes()
+    ).padStart(2, "0")}`;
+    return `${datePart} • ${timePart} น.`;
+  } catch {
+    return iso;
+  }
+}
+
 export function minutesAgo(iso: string): number {
   try {
     const diff = Date.now() - new Date(iso).getTime();

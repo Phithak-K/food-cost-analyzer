@@ -12,17 +12,17 @@ class CalculatorService:
     def serialize_ingredient(ing: Ingredient) -> dict[str, Any]:
         stock_val = float(ing.current_stock)
         min_alert_val = float(ing.min_stock_alert)
-        is_critical = stock_val <= max(min_alert_val * 0.4, 2.0) and (
-            ing.purchase_unit.lower() != "g" or stock_val <= 200
-        )
-        # Explicit precision check for small stock vs min alert
+        unit_lower = ing.purchase_unit.lower()
         is_low = stock_val <= min_alert_val
-        if ing.purchase_unit.lower() in ("kg", "l"):
+
+        if unit_lower in ("kg", "l"):
             is_critical = stock_val <= 1.0
-        elif ing.purchase_unit.lower() in ("pcs", "can", "pack"):
+        elif unit_lower in ("pcs", "can", "pack"):
             is_critical = stock_val <= 3.0
-        elif ing.purchase_unit.lower() == "g":
+        elif unit_lower == "g":
             is_critical = stock_val <= 200.0
+        else:
+            is_critical = stock_val <= max(min_alert_val * 0.4, 2.0)
 
         return {
             "id": ing.id,
