@@ -1,0 +1,116 @@
+import logging
+from typing import Generator
+
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
+from app.config import settings
+
+logger = logging.getLogger("menueng.database")
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def _normalize_db_url(raw_url: str) -> str:
+    if raw_url.startswith("postgresql://"):
+        return raw_url.replace("postgresql://", "postgresql+psycopg://", 1)
+    return raw_url
+
+
+def _create_resilient_engine() -> tuple[Engine, str]:
+    primary_url = _normalize_db_url(settings.DATABASE_URL)
+
+    # Direct SQLite URL (e.g., pytest or explicit local mode)
+    if primary_url.startswith("sqlite"):
+        eng = create_engine(
+            primary_url,
+            connect_args={"check_same_thread": False},
+            future=True,
+        )
+        return eng, "SQLite"
+
+    # Attempt PostgreSQL connection first
+    try:
+        pg_engine = create_engine(
+            primary_url,
+            pool_pre_ping=True,
+            connect_args={"connect_timeout": 2},
+            future=True,
+        )
+        with pg_engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        logger.info("Connected to PostgreSQL successfully.")
+        return pg_engine, "PostgreSQL"
+    except Exception as exc:
+        if not settings.ALLOW_SQLITE_FALLBACK:
+            raise
+        logger.warning(
+            "PostgreSQL unreachable (%s). Falling back to local SQLite database at %s",
+            exc,
+            settings.SQLITE_FALLBACK_URL,
+        )
+        sqlite_engine = create_engine(
+            settings.SQLITE_FALLBACK_URL,
+            connect_args={"check_same_thread": False},
+            future=True,
+        )
+        return sqlite_engine, "SQLite (Local Fallback)"
+
+
+engine, active_database_driver = _create_resilient_engine()
+
+SessionLocal = sessionmaker(
+    autocommit=False,
+    autoflush=False,
+    bind=engine,
+    expire_on_commit=False,
+)
+
+
+def get_db() -> Generator[Session, None, None]:
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def init_db() -> None:
+    import app.models  # noqa: F401
+    from sqlalchemy import inspect
+
+    Base.metadata.create_all(bind=engine)
+
+    # Defensive schema sync: ensure v2 columns exist even if pointed at an existing DB
+    required_columns: dict[str, list[tuple[str, str]]] = {
+        "ingredients": [
+            ("supplier", "VARCHAR(255) NOT NULL DEFAULT 'General Supplier'"),
+        ],
+        "recipes": [
+            ("units_sold_monthly", "INTEGER NOT NULL DEFAULT 100"),
+        ],
+        "orders": [
+            ("order_number", "VARCHAR(64) NOT NULL DEFAULT 'ORD-0000'"),
+            ("table_number", "VARCHAR(64) NOT NULL DEFAULT 'โต๊ะ 01'"),
+            ("order_type", "VARCHAR(64) NOT NULL DEFAULT 'ทานที่ร้าน (Dine-In)'"),
+        ],
+        "order_items": [
+            ("recipe_name", "VARCHAR(255) NOT NULL DEFAULT ''"),
+        ],
+    }
+
+    inspector = inspect(engine)
+    with engine.begin() as conn:
+        for table_name, cols in required_columns.items():
+            if not inspector.has_table(table_name):
+                continue
+            existing = {c["name"] for c in inspector.get_columns(table_name)}
+            for col_name, col_def in cols:
+                if col_name not in existing:
+                    logger.info("Adding missing column %s.%s", table_name, col_name)
+                    conn.execute(
+                        text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_def}")
+                    )

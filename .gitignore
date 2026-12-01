@@ -1,7 +1,6 @@
 # Miscellaneous
 *.class
 *.log
-*.pyc
 *.swp
 .DS_Store
 .atom/
@@ -12,15 +11,32 @@
 .swiftpm/
 migrate_working_dir/
 
-# IntelliJ related
+# IDEs
 *.iml
 *.ipr
 *.iws
 .idea/
-
 .vscode/
 
-# Flutter/Dart/Pub related
+# Python / FastAPI
+**/__pycache__/
+*.py[cod]
+*$py.class
+**/.venv/
+**/venv/
+**/.pytest_cache/
+*.db
+*.sqlite3
+
+# Next.js / Node.js
+**/node_modules/
+**/.next/
+**/out/
+**/.turbo/
+next-env.d.ts
+*.tsbuildinfo
+
+# Flutter leftovers (if switching between main and this branch)
 **/doc/api/
 **/ios/Flutter/.last_build_id
 **/.dart_tool/
@@ -30,13 +46,11 @@ migrate_working_dir/
 **/build/
 **/coverage/
 
-# Node & Prisma
-**/node_modules/
+# Environment & Local Data
 **/.env
 **/.env.*
 !**/.env.example
 foodcost_pgdata/
 screenshots/
-*.js
 *.pdf
 impeccable-style-universal/

@@ -1,0 +1,31 @@
+import os
+from pathlib import Path
+from dotenv import load_dotenv
+
+load_dotenv()
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_SQLITE_PATH = BASE_DIR / "menueng_local.db"
+
+
+class Settings:
+    APP_NAME: str = "MenuEng Pro — FastAPI Analytics & POS Engine"
+    APP_VERSION: str = "2.0.0"
+    PORT: int = int(os.getenv("PORT", "8000"))
+    DATABASE_URL: str = os.getenv(
+        "DATABASE_URL",
+        "postgresql+psycopg://dev_user:dev_password@localhost:5434/menueng_v2_db",
+    )
+    SQLITE_FALLBACK_URL: str = f"sqlite:///{DEFAULT_SQLITE_PATH.as_posix()}"
+    ALLOW_SQLITE_FALLBACK: bool = (
+        os.getenv("ALLOW_SQLITE_FALLBACK", "true").lower() == "true"
+    )
+    CORS_ORIGINS: list[str] = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:3001",
+        "http://127.0.0.1:3001",
+    ]
+
+
+settings = Settings()
