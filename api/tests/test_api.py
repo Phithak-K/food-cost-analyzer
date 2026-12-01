@@ -215,6 +215,7 @@ def test_analytics_matrix_forecast_and_simulation(client: TestClient):
 
 
 def test_websocket_initial_state_and_status_sync(client: TestClient):
+    token = client.headers["Authorization"].split(" ", 1)[1]
     with client.websocket_connect("/ws") as ws:
         msg1 = ws.receive_json()
         assert msg1["event"] == "CONNECTED"
@@ -229,6 +230,7 @@ def test_websocket_initial_state_and_status_sync(client: TestClient):
         ws.send_json(
             {
                 "event": "ORDER_STATUS_CHANGED",
+                "token": token,
                 "data": {"id": "kds_1", "orderNumber": "ORD-7801", "status": "READY"},
             }
         )
@@ -372,10 +374,12 @@ def test_kds_status_persists_across_memory_wipe_and_ws_updates(client: TestClien
         ord_7802 = next(t for t in init_msg["data"] if t["orderNumber"] == "ORD-7802")
         assert ord_7802["status"] == "SERVED"
 
-        # 4. Update ORD-7801 -> SERVED directly over WebSocket and verify DB persistence
+        # 4. Update ORD-7801 -> SERVED directly over WebSocket with signed JWT and verify DB persistence
+        ws_token = client.headers["Authorization"].split(" ", 1)[1]
         ws.send_json(
             {
                 "event": "ORDER_STATUS_CHANGED",
+                "token": ws_token,
                 "data": {"orderNumber": "ORD-7801", "status": "SERVED"},
             }
         )
@@ -829,3 +833,62 @@ def test_smart_auto_po_and_atomic_batch_receive_with_ws_sync(client: TestClient)
 
     assert client.delete(f"/api/ingredients/{a['id']}").status_code == 200
     assert client.delete(f"/api/ingredients/{b['id']}").status_code == 200
+
+
+def test_security_hardening_headers_cors_ws_rbac_and_login_rate_limit(client: TestClient):
+    from app.routes.auth import reset_login_rate_limit
+
+    # 1. Verify HTTP security headers on API responses
+    h_res = client.get("/api/health", headers={"Origin": "http://localhost:3000"})
+    assert h_res.status_code == 200
+    assert h_res.headers.get("x-content-type-options") == "nosniff"
+    assert h_res.headers.get("x-frame-options") == "DENY"
+    assert h_res.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
+    assert h_res.headers.get("access-control-allow-origin") == "http://localhost:3000"
+
+    # Untrusted origin must NOT receive Access-Control-Allow-Origin
+    evil_res = client.get("/api/health", headers={"Origin": "https://evil.example.com"})
+    assert "access-control-allow-origin" not in evil_res.headers
+
+    # 2. Verify WebSocket mutation rejects missing token (UNAUTHORIZED) & Cashier token (FORBIDDEN)
+    with TestClient(app) as anon:
+        c_token = anon.post(
+            "/api/auth/login", json={"role": "cashier", "pin": "2222"}
+        ).json()["accessToken"]
+
+        with anon.websocket_connect("/ws") as ws:
+            assert ws.receive_json()["event"] == "CONNECTED"
+            assert ws.receive_json()["event"] == "INITIAL_STATE"
+
+            ws.send_json(
+                {
+                    "event": "ORDER_STATUS_CHANGED",
+                    "data": {"orderNumber": "ORD-7802", "status": "COOKING"},
+                }
+            )
+            err1 = ws.receive_json()
+            assert err1["event"] == "ERROR"
+            assert err1["code"] == "UNAUTHORIZED"
+
+            ws.send_json(
+                {
+                    "event": "ORDER_STATUS_CHANGED",
+                    "token": c_token,
+                    "data": {"orderNumber": "ORD-7802", "status": "COOKING"},
+                }
+            )
+            err2 = ws.receive_json()
+            assert err2["event"] == "ERROR"
+            assert err2["code"] == "FORBIDDEN"
+
+        # 3. Verify login brute-force protection returns HTTP 429 after 5 failed PINs
+        reset_login_rate_limit()
+        try:
+            for _ in range(5):
+                r = anon.post("/api/auth/login", json={"role": "kitchen", "pin": "0000"})
+                assert r.status_code == 401
+            blocked = anon.post("/api/auth/login", json={"role": "kitchen", "pin": "0000"})
+            assert blocked.status_code == 429
+            assert blocked.headers.get("retry-after") == "60"
+        finally:
+            reset_login_rate_limit()

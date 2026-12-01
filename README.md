@@ -1,12 +1,12 @@
 # MenuEng Pro v2 — Food Cost Analyzer & Restaurant Operations Suite
 
-![Next.js 15](https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white)
+![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-Python%203.12+-009688?logo=fastapi&logoColor=white)
 ![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 
-> **Stack:** Next.js 15 (App Router + TypeScript + Tailwind CSS) + Python FastAPI (SQLAlchemy 2.0 + Pydantic v2 + NumPy) + PostgreSQL 16  
+> **Stack:** Next.js 16 (App Router + TypeScript + Tailwind CSS) + Python FastAPI (SQLAlchemy 2.0 + Pydantic v2 + NumPy) + PostgreSQL 16  
 > *(เวอร์ชัน Flutter + Express เดิมถูกสำรองไว้ที่ branch `legacy/flutter-express`)*
 
 ระบบบริหารจัดการต้นทุนอาหารครบวงจร ตั้งแต่การคำนวณต้นทุนมาตรฐานตามสูตร (BOM + Yield %), วิเคราะห์ **Kasavana & Smith Menu Engineering Matrix**, จำลองต้นทุน **What-If Simulation**, พยากรณ์ของเสียด้วย **Python + NumPy**, จุดขาย **Quick POS**, จอครัว **KDS**, จอทีวีเรียลไทม์ (**TV Display**), ไปจนถึงระบบตรวจสอบประวัติเข้า-ออกคลัง (**Stock Audit Ledger**) ในสไตล์ **Modern Deep Dark SaaS + Frosted Glassmorphism**
@@ -17,7 +17,7 @@
 
 ```mermaid
 flowchart LR
-    subgraph Client["Frontend — Next.js 15 (Port 3000)"]
+    subgraph Client["Frontend — Next.js 16 (Port 3000)"]
         UI["App Router Pages (11 Screens)<br/>Dashboard • POS • KDS • TV • Inventory • Audit"]
         CTX["AppContext<br/>Role Guard • Catalog • WebSocket Client"]
         API_CLIENT["Typed API Client (Zero any)"]
@@ -140,7 +140,7 @@ erDiagram
 - **10+ Database-Level `CHECK` Constraints**: บังคับกฎธุรกิจที่ระดับ PostgreSQL โดยตรง (`current_stock >= 0`, `yield_percent > 0 AND yield_percent <= 100`, `kds_status IN (...)`, `movement_type IN (...)`)
 - **Fixed-Point Financial Precision (`NUMERIC` / `Decimal`)**: คอลัมน์เงินและสต็อกทั้งหมดใช้ `NUMERIC(12,2)` / `NUMERIC(12,3)` / `NUMERIC(12,6)` คู่กับ Python `Decimal` ไม่มีปัญหาทศนิยมคลาดเคลื่อนแบบ Binary Float
 - **Persistent KDS State + Startup Hydration**: สถานะจอครัว (`orders.kds_status`) และหมายเหตุอาหาร (`order_items.note`) เก็บลง PostgreSQL และ hydrate เข้า WebSocket Hub อัตโนมัติทุกครั้งที่รีสตาร์ทเซิร์ฟเวอร์
-- **Backend JWT Authentication & RBAC (`HS256` RFC 7519)**: ยืนยัน PIN ผ่าน `POST /api/auth/login` เพื่อออก Bearer Token ที่เซ็นชื่อด้วย `HMAC-SHA256` พร้อม Role Guard (`require_roles`) ป้องกันการยิง API ข้ามสิทธิ์ (`401`/`403`) และบันทึกตัวตนผู้ทำรายการ (`actor_role`) จาก JWT ลงใน `stock_movements`
+- **Backend JWT Authentication, RBAC & Security Hardening**: ยืนยัน PIN ผ่าน `POST /api/auth/login` (พร้อม Rate Limit กันเดา PIN 5 ครั้ง/นาที → `HTTP 429`) เพื่อออก Bearer Token `HS256` พร้อม Role Guard (`require_roles`) ทั้งบน REST API และ WebSocket `/ws`, Strict CORS (`settings.CORS_ORIGINS`), HTTP Security Headers (`nosniff`, `DENY`, `Referrer-Policy`), HTML escaping กัน XSS ในใบพิมพ์ PO, Non-root Docker containers และ `npm audit` = **0 vulnerabilities** (Next.js 16.4.6)
 - **Compensating ACID Transaction (Void Order + คืนสต็อกตาม BOM)**: ยกเลิกบิลผ่าน `POST /api/orders/{id}/void` ล็อกแถวบิลและวัตถุดิบด้วย `FOR UPDATE` คืนสต็อกครบทุกตัว บันทึก `ORDER_VOID` และแจ้งถอดคิวออกจากจอครัว/ทีวีเรียลไทม์
 - **Real-Time Multi-Tab Stock & KDS Sync**: WebSocket `/ws` กระจายทั้ง `NEW_ORDER`, `ORDER_STATUS_CHANGED`, `ORDER_VOIDED` และ `STOCK_UPDATED` ทุกครั้งที่เติมสต็อก ตัดของเสีย รับใบ PO หรือยกเลิกบิล
 - **Immutable Audit Ledger (`stock_movements`)**: บันทึกการรับเข้า (`RESTOCK`), ตัดสต็อกอัตโนมัติจาก POS (`ORDER_DEDUCT`), คืนสต็อกจากการยกเลิกบิล (`ORDER_VOID`), ปรับยอด (`ADJUSTMENT`), ตัดของเสีย (`WASTE`) และยอดตั้งต้น (`INITIAL`) โดยใช้ Foreign Key `ON DELETE SET NULL` เพื่อรักษาประวัติเดิมไว้แม้ลบวัตถุดิบหลัก
@@ -250,7 +250,7 @@ npm run dev
 ## 🧪 ชุดทดสอบ (Verification & CI)
 
 ```powershell
-# Backend Unit & Integration Tests (17 tests: JWT RBAC, BOM, FOR UPDATE, Void Compensating Tx, Auto-PO, WS Stock Sync, CHECK constraints, KDS, NUMERIC, Stock Audit)
+# Backend Unit & Integration Tests (18 tests: JWT RBAC, Rate Limit, Security Headers, WS Auth, BOM, FOR UPDATE, Void, Auto-PO, CHECK, KDS, NUMERIC, Stock Audit)
 cd api; .\.venv\Scripts\pytest.exe -v
 
 # Frontend TypeScript Strict Check (0 any) & Production Build

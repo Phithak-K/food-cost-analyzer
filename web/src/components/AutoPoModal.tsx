@@ -22,6 +22,15 @@ interface AutoPoModalProps {
   onError: (message: string) => void;
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function printPurchaseOrder(
   po: AutoPurchaseOrder,
   selectedRows: Array<{
@@ -33,16 +42,20 @@ function printPurchaseOrder(
   }>
 ): void {
   const total = selectedRows.reduce((s, r) => s + r.lineTotal, 0);
-  const dateStr = new Date().toLocaleDateString("th-TH", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
+  const dateStr = escapeHtml(
+    new Date().toLocaleDateString("th-TH", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    })
+  );
+  const safePoNumber = escapeHtml(po.poNumber);
+  const safeSupplier = escapeHtml(po.supplier);
   const html = `<!doctype html>
 <html lang="th">
 <head>
 <meta charset="utf-8" />
-<title>ใบสั่งซื้อ ${po.poNumber}</title>
+<title>ใบสั่งซื้อ ${safePoNumber}</title>
 <style>
   body { font-family: "Prompt", "Segoe UI", sans-serif; padding: 32px; color: #0f172a; }
   h1 { margin: 0 0 4px; font-size: 22px; }
@@ -55,9 +68,9 @@ function printPurchaseOrder(
 </style>
 </head>
 <body>
-  <h1>ใบสั่งซื้อวัตถุดิบ (Purchase Order) — ${po.poNumber}</h1>
+  <h1>ใบสั่งซื้อวัตถุดิบ (Purchase Order) — ${safePoNumber}</h1>
   <div class="meta">
-    ซัพพลายเออร์: <strong>${po.supplier}</strong> • วันที่ออกใบสั่งซื้อ: ${dateStr}<br/>
+    ซัพพลายเออร์: <strong>${safeSupplier}</strong> • วันที่ออกใบสั่งซื้อ: ${dateStr}<br/>
     สร้างอัตโนมัติโดย MenuEng Pro v2 (Python + NumPy AI Forecast)
   </div>
   <table>
@@ -75,8 +88,8 @@ function printPurchaseOrder(
         .map(
           (r, i) => `<tr>
             <td>${i + 1}</td>
-            <td>${r.ingredientName}</td>
-            <td class="num">${r.qty.toLocaleString("th-TH")} ${r.unit}</td>
+            <td>${escapeHtml(r.ingredientName)}</td>
+            <td class="num">${r.qty.toLocaleString("th-TH")} ${escapeHtml(r.unit)}</td>
             <td class="num">฿${r.unitPrice.toLocaleString("th-TH", { minimumFractionDigits: 2 })}</td>
             <td class="num">฿${r.lineTotal.toLocaleString("th-TH", { minimumFractionDigits: 2 })}</td>
           </tr>`
@@ -89,6 +102,7 @@ function printPurchaseOrder(
 </html>`;
   const win = window.open("", "_blank", "width=840,height=680");
   if (!win) return;
+  win.opener = null;
   win.document.write(html);
   win.document.close();
   win.focus();
@@ -437,3 +451,4 @@ export function AutoPoModal({
     </div>
   );
 }
+

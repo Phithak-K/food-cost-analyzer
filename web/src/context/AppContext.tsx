@@ -380,6 +380,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           wsRef.current.send(
             JSON.stringify({
               event: "ORDER_STATUS_CHANGED",
+              token: getAuthToken(),
               data: { id: ticketId, orderNumber, status },
             })
           );
