@@ -14,7 +14,7 @@ class Settings:
     PORT: int = int(os.getenv("PORT", "8000"))
     DATABASE_URL: str = os.getenv(
         "DATABASE_URL",
-        "postgresql+psycopg://dev_user:dev_password@localhost:5433/foodcost_db",
+        "postgresql+psycopg://dev_user:dev_password@localhost:5434/menueng_v2_db",
     )
     SQLITE_FALLBACK_URL: str = f"sqlite:///{DEFAULT_SQLITE_PATH.as_posix()}"
     ALLOW_SQLITE_FALLBACK: bool = (
