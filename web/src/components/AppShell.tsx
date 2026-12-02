@@ -279,9 +279,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="flex min-h-screen bg-[#0B0F19]">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 bg-[#0F172A] border-r border-white/[0.08] sticky top-0 h-screen">
+    <div className="flex h-screen overflow-hidden bg-[#0B0F19]">
+      {/* Desktop Sidebar — locked full height */}
+      <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 bg-[#0F172A] border-r border-white/[0.08] h-full overflow-hidden">
         {renderSidebarContent()}
       </aside>
 
@@ -306,10 +306,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Main Content Wrapper */}
-      <div className="flex-1 flex flex-col min-w-0">
+      {/* Main Content Wrapper — header locked at top, body scrolls cleanly */}
+      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 bg-[#0F172A]/85 backdrop-blur-xl border-b border-white/[0.08] px-4 lg:px-6">
+        <header className="shrink-0 z-30 flex h-16 items-center justify-between gap-3 bg-[#0F172A]/90 backdrop-blur-xl border-b border-white/[0.08] px-4 lg:px-6">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileMenuOpen(true)}
@@ -440,7 +440,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Page Body */}
-        <main className="flex-1 p-4 lg:p-6">{children}</main>
+        <main className="flex-1 overflow-y-auto p-4 lg:p-6">{children}</main>
       </div>
 
       {/* Strict Role PIN Unlock Modal */}

@@ -387,7 +387,7 @@ function RecipeBuilderInner() {
 
         {/* Right: Sticky Live Costing Preview Card */}
         <div
-          className={`xl:col-span-5 glass-card p-6 sticky top-20 space-y-5 border ${
+          className={`xl:col-span-5 glass-card p-6 sticky top-0 space-y-5 border ${
             isHealthy
               ? "border-emerald-500/40 shadow-glow"
               : isCaution

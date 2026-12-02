@@ -313,7 +313,7 @@ export default function QuickPosPage() {
         </div>
 
         {/* Right: Order Cart Panel */}
-        <div className="xl:col-span-4 glass-panel rounded-2xl p-5 sticky top-20 space-y-4">
+        <div className="xl:col-span-4 glass-panel rounded-2xl p-5 sticky top-0 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-[#00F5A0]">
