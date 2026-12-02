@@ -178,9 +178,28 @@ export default function ForecastPage() {
                   {selectedItem.daysRemaining} วัน)
                 </p>
               </div>
-              <span className="rounded-lg bg-white/5 border border-white/10 px-3 py-1 text-xs font-semibold text-slate-300">
-                อายุเก็บรักษา ~{selectedItem.shelfLifeDays} วัน
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedItem.activeHistoryDays !== undefined &&
+                  selectedItem.activeHistoryDays >= 3 && (
+                    <span
+                      className={`rounded-lg border px-3 py-1 text-xs font-bold ${
+                        (selectedItem.trendSlopePercent ?? 0) > 1
+                          ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                          : (selectedItem.trendSlopePercent ?? 0) < -1
+                          ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                          : "bg-sky-500/15 border-sky-500/40 text-sky-300"
+                      }`}
+                    >
+                      แนวโน้ม 7 วัน:{" "}
+                      {(selectedItem.trendSlopePercent ?? 0) > 0 ? "+" : ""}
+                      {(selectedItem.trendSlopePercent ?? 0).toFixed(1)}% (บิลจริง{" "}
+                      {selectedItem.activeHistoryDays}/7 วัน)
+                    </span>
+                  )}
+                <span className="rounded-lg bg-white/5 border border-white/10 px-3 py-1 text-xs font-semibold text-slate-300">
+                  อายุเก็บรักษา ~{selectedItem.shelfLifeDays} วัน
+                </span>
+              </div>
             </div>
 
             <div className="h-[220px] w-full">

@@ -249,6 +249,8 @@ export interface IngredientForecast {
   suggestedOrderValue: number;
   projected7DayTrend: number[];
   projected7DayLabels?: string[];
+  trendSlopePercent?: number;
+  activeHistoryDays?: number;
   message: string;
   actionRecommendation: string;
 }

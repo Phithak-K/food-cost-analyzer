@@ -161,7 +161,30 @@ class ForecastService:
         return DAY_LABELS_TH[idx:] + DAY_LABELS_TH[:idx]
 
     @staticmethod
+    def analyze_recent_trend_numpy(
+        recent_7d_series: list[float] | None,
+    ) -> tuple[float, int]:
+        """
+        Fits a linear regression (np.polyfit degree 1) on the trailing 7-day
+        actual daily consumption series when at least 3 active days exist.
+        Returns (clamped_rel_daily_slope, active_days_count).
+        """
+        if not recent_7d_series or len(recent_7d_series) != 7:
+            return 0.0, 0
+        y = np.array(recent_7d_series, dtype=float)
+        non_zero_days = int(np.count_nonzero(y > 0))
+        mean_y = float(np.mean(y))
+        if non_zero_days >= 3 and mean_y > 0:
+            x = np.arange(7, dtype=float)
+            slope, _intercept = np.polyfit(x, y, 1)
+            # Clamp daily relative slope to [-2.5%, +2.5%] per day (max ±15% over 7 days)
+            rel_daily_slope = float(np.clip(slope / mean_y, -0.025, 0.025))
+            return rel_daily_slope, non_zero_days
+        return 0.0, non_zero_days
+
+    @classmethod
     def project_7day_demand_numpy(
+        cls,
         daily_consumption: float,
         start_weekday: int = 0,
         recent_7d_series: list[float] | None = None,
@@ -175,16 +198,7 @@ class ForecastService:
 
         rotated_weights = np.roll(WEEKDAY_SEASONAL_WEIGHTS, -(start_weekday % 7))
         x = np.arange(7, dtype=float)
-
-        rel_daily_slope = 0.0
-        if recent_7d_series and len(recent_7d_series) == 7:
-            y = np.array(recent_7d_series, dtype=float)
-            non_zero_days = int(np.count_nonzero(y > 0))
-            mean_y = float(np.mean(y))
-            if non_zero_days >= 3 and mean_y > 0:
-                slope, _intercept = np.polyfit(x, y, 1)
-                # Clamp daily relative slope to [-2.5%, +2.5%] per day (max ±15% over 7 days)
-                rel_daily_slope = float(np.clip(slope / mean_y, -0.025, 0.025))
+        rel_daily_slope, _active_days = cls.analyze_recent_trend_numpy(recent_7d_series)
 
         trend_factor = 1.0 + rel_daily_slope * x
         projected = np.maximum(0.0, daily_consumption * rotated_weights * trend_factor)
@@ -287,6 +301,11 @@ class ForecastService:
                     f"เพื่อสำรองครบ {horizon_label}"
                 )
 
+        rel_daily_slope, active_history_days = cls.analyze_recent_trend_numpy(
+            recent_7d_series
+        )
+        trend_7d_pct = round(rel_daily_slope * 6.0 * 100.0, 1)
+
         return {
             "ingredientId": ingredient_id,
             "ingredientName": ingredient_name,
@@ -304,6 +323,8 @@ class ForecastService:
             "suggestedOrderValue": round(suggested_order_value, 2),
             "projected7DayTrend": projected_7days,
             "projected7DayLabels": projected_labels,
+            "trendSlopePercent": trend_7d_pct,
+            "activeHistoryDays": active_history_days,
             "message": message,
             "actionRecommendation": action_rec,
         }

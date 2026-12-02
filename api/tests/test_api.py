@@ -44,17 +44,19 @@ def test_health_and_seeded_catalog(client: TestClient):
 
     ing_res = client.get("/api/ingredients")
     assert ing_res.status_code == 200
-    assert ing_res.json()["count"] == 50
+    assert ing_res.json()["count"] == 65
 
     rec_res = client.get("/api/recipes")
     assert rec_res.status_code == 200
     rec_body = rec_res.json()
-    assert rec_body["count"] == 40
+    assert rec_body["count"] == 52
 
-    # Verify all 10 new signature menus (rec_31..rec_40) compute exact costs & canCook
-    new_menus = [r for r in rec_body["data"] if r["id"] in {f"rec_{i}" for i in range(31, 41)}]
-    assert len(new_menus) == 10
-    for menu in new_menus:
+    # Verify all v2 (rec_31..40) and v3 (rec_41..52) signature menus compute realistic costs & canCook
+    expanded_menus = [
+        r for r in rec_body["data"] if r["id"] in {f"rec_{i}" for i in range(31, 53)}
+    ]
+    assert len(expanded_menus) == 22
+    for menu in expanded_menus:
         assert menu["totalCost"] > 0
         assert 15.0 <= menu["foodCostPercentage"] <= 45.0
         assert menu["canCook"] is True
@@ -1132,6 +1134,15 @@ def test_forecast_shelf_life_accuracy_perishable_po_cap_and_numpy_trend(client: 
     )
     assert up_trend[-1] > down_trend[-1]
 
+    # 6b. Seeded 7-day historical POS orders activate real np.polyfit trends out of the box
+    assert forecast["totalOrdersAnalyzed"] >= 35
+    # Rising signature item (ing_51 Lobster / ing_54 Iberico) has positive multi-day slope
+    assert by_id["ing_54"]["activeHistoryDays"] >= 5
+    assert by_id["ing_54"]["trendSlopePercent"] > 0
+    # Cooling item (ing_36 Mussels) has negative multi-day slope
+    assert by_id["ing_36"]["activeHistoryDays"] >= 3
+    assert by_id["ing_36"]["trendSlopePercent"] < 0
+
     # 7. Verify idempotent legacy data migration repairs old pack eggs & default-7 shelf lives
     from decimal import Decimal
     from app.database import SessionLocal
@@ -1153,8 +1164,8 @@ def test_forecast_shelf_life_accuracy_perishable_po_cap_and_numpy_trend(client: 
         migrate_legacy_data_fixes(db)
         db.refresh(eggs_row)
         assert eggs_row.purchase_unit == "pcs"
-        assert float(eggs_row.current_stock) == 360.0
-        assert float(eggs_row.min_stock_alert) == 120.0
+        assert float(eggs_row.current_stock) == 540.0
+        assert float(eggs_row.min_stock_alert) == 150.0
         assert eggs_row.shelf_life_days == 14
 
         truffle_row = db.query(Ingredient).filter(Ingredient.id == "ing_5").first()

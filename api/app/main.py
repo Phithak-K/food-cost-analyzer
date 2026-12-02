@@ -13,6 +13,8 @@ from app.seed import (
     migrate_legacy_data_fixes,
     seed_database_if_empty,
     seed_expanded_menu_v2_if_missing,
+    seed_expanded_menu_v3_if_missing,
+    seed_historical_forecast_orders_if_missing,
     seed_stock_movements_if_empty,
 )
 from app.services.orders_service import OrdersService
@@ -28,6 +30,8 @@ async def lifespan(_app: FastAPI):
         seed_stock_movements_if_empty(db)
         seed_expanded_menu_v2_if_missing(db)
         migrate_legacy_data_fixes(db)
+        seed_expanded_menu_v3_if_missing(db)
+        seed_historical_forecast_orders_if_missing(db)
         # Hydrate real-time KDS WebSocket hub from persisted database orders
         ws_manager.hydrate_from_tickets(OrdersService.list_kds_tickets(db))
     finally:

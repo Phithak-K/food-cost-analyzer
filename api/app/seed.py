@@ -29,7 +29,7 @@ SEED_INGREDIENTS_BASE = [
     ("ing_10", "Kurobuta Pork Chop (พอร์คชอปคุโรบูตะ)", "Meat", 360.0, 1.0, "kg", 92.0, 60.0, 10.0, "Prime Butcher Supply", 4),
     ("ing_11", "S-Pure Chicken Breast (อกไก่ออร์แกนิก)", "Meat", 135.0, 1.0, "kg", 95.0, 60.0, 10.0, "Betagro Fresh", 4),
     ("ing_12", "Smoked Streaky Bacon (เบคอนรมควันไม้แอปเปิ้ล)", "Meat", 290.0, 1.0, "kg", 98.0, 18.0, 5.0, "Artisan Smokehouse", 14),
-    ("ing_13", "Organic Hen Eggs No.1 (ไข่ไก่ออร์แกนิกคัดพิเศษ)", "Dairy", 165.0, 30.0, "pcs", 100.0, 360.0, 120.0, "Happy Hen Farm", 14),
+    ("ing_13", "Organic Hen Eggs No.1 (ไข่ไก่ออร์แกนิกคัดพิเศษ)", "Dairy", 165.0, 30.0, "pcs", 100.0, 540.0, 150.0, "Happy Hen Farm", 14),
     ("ing_14", "Pure Anchor Butter Unsalted (เนยสดแท้ชนิดจืด)", "Dairy", 260.0, 1.0, "kg", 100.0, 22.0, 5.0, "Fonterra Foodservices", 30),
     ("ing_15", "Meiji Pasteurized Fresh Milk (นมสดพาสเจอร์ไรส์)", "Dairy", 98.0, 2.0, "L", 100.0, 300.0, 25.0, "CP-Meiji Supply", 7),
     ("ing_16", "Fresh Garlic & French Rosemary (กระเทียมและโรสแมรี่สด)", "Produce", 120.0, 1.0, "kg", 88.0, 25.0, 4.0, "Royal Project Foundation", 10),
@@ -73,7 +73,26 @@ SEED_INGREDIENTS_V2 = [
     ("ing_50", "Cold-Pressed Strawberry & Rose Purée (เพียวเร่สตรอว์เบอร์รีและกุหลาบ)", "Beverage", 340.0, 1.0, "L", 100.0, 38.0, 8.0, "Chiang Mai Berry Farm", 30),
 ]
 
-SEED_INGREDIENTS = SEED_INGREDIENTS_BASE + SEED_INGREDIENTS_V2
+# Expansion Batch v3: 15 New Premium & Fusion Ingredients (ing_51 .. ing_65)
+SEED_INGREDIENTS_V3 = [
+    ("ing_51", "Canadian Lobster Tail (หางล็อบสเตอร์แคนาดาสด)", "Seafood", 1850.0, 1.0, "kg", 72.0, 4.5, 2.0, "Ocean Fresh Co.", 3),
+    ("ing_52", "Japanese Hamachi Fillet (ปลาฮามาจิญี่ปุ่นเกรดซาชิมิ)", "Seafood", 1250.0, 1.0, "kg", 88.0, 7.2, 3.0, "Toyosu Market Direct", 3),
+    ("ing_53", "New Zealand Lamb Rack Frenched (ซี่โครงแกะนิวซีแลนด์)", "Meat", 1180.0, 1.0, "kg", 85.0, 6.5, 2.5, "Prime Butcher Supply", 5),
+    ("ing_54", "Iberico Pork Secreto (หมูไอเบอริโกสเปนส่วนเซเครโต)", "Meat", 980.0, 1.0, "kg", 92.0, 9.0, 3.5, "Artisan Smokehouse", 5),
+    ("ing_55", "Italian Carnaroli Risotto Rice (ข้าวรีซอตโต้คาร์นาโรลีอิตาเลียน)", "Dry Goods", 195.0, 1.0, "kg", 100.0, 55.0, 10.0, "Euro Imports Co.", 180),
+    ("ing_56", "Spanish Saffron Threads Grade A (หญ้าฝรั่นสเปนเกรดพรีเมียม)", "Specialty", 2400.0, 20.0, "g", 100.0, 180.0, 30.0, "Gourmet Deli Supply", 180),
+    ("ing_57", "Fresh Green Asparagus Tips (หน่อไม้ฝรั่งอ่อนคัดเกรด)", "Produce", 210.0, 1.0, "kg", 80.0, 10.5, 4.0, "Royal Project Foundation", 5),
+    ("ing_58", "Italian Aged Balsamic Glaze Modena (ซอสบัลซามิกโมเดนาบ่มพิเศษ)", "Oil & Condiments", 460.0, 1.0, "L", 100.0, 24.0, 5.0, "Euro Imports Co.", 180),
+    ("ing_59", "French Goat Cheese Chèvre (ชีสนมแพะฝรั่งเศส)", "Dairy", 720.0, 1.0, "kg", 96.0, 9.0, 2.5, "Caseificio Italiano", 10),
+    ("ing_60", "Madagascar Vanilla Bean Paste (วานิลลาบีนเพสต์มาดากัสการ์)", "Specialty", 1350.0, 500.0, "g", 100.0, 2500.0, 400.0, "Gourmet Deli Supply", 120),
+    ("ing_61", "Artisan Sourdough Country Loaf Slice (ขนมปังซาวโดวจ์อาร์ติซาน)", "Bakery", 22.0, 1.0, "pcs", 100.0, 45.0, 18.0, "Bridor Gourmet France", 4),
+    ("ing_62", "Roasted Hojicha Tea Powder Kyoto (ผงโฮจิฉะคั่วเข้มเกียวโต)", "Specialty", 640.0, 100.0, "g", 100.0, 1800.0, 250.0, "Kyoto Tea Imports", 120),
+    ("ing_63", "Fresh Blueberries & Raspberries Mix (บลูเบอร์รีและราสป์เบอร์รีสด)", "Produce", 540.0, 1.0, "kg", 95.0, 4.5, 2.0, "Chiang Mai Berry Farm", 4),
+    ("ing_64", "Lychee & Elderflower Craft Syrup (ไซรัปลิ้นจี่และเอลเดอร์ฟลาวเวอร์)", "Beverage", 390.0, 1.0, "L", 100.0, 32.0, 6.0, "Chiang Mai Berry Farm", 90),
+    ("ing_65", "Japanese Miso & Sesame Dressing Base (ซอสมิโซะงาคั่วญี่ปุ่น)", "Oil & Condiments", 310.0, 1.0, "L", 100.0, 28.0, 6.0, "Tokyo Gourmet Direct", 60),
+]
+
+SEED_INGREDIENTS = SEED_INGREDIENTS_BASE + SEED_INGREDIENTS_V2 + SEED_INGREDIENTS_V3
 SEED_SHELF_LIFE_MAP: dict[str, int] = {item[0]: item[10] for item in SEED_INGREDIENTS}
 
 # Base 30 Recipes
@@ -124,7 +143,103 @@ SEED_RECIPES_V2 = [
     ("rec_40", "Strawberry Rose Uji Matcha Cloud (มัทฉะสตรอว์เบอร์รีกุหลาบคลาวด์เย็น)", "Beverage", 210.0, 28.0, 590, [("ing_21", 4, "g"), ("ing_50", 35, "ml"), ("ing_15", 140, "ml"), ("ing_39", 20, "ml")]),
 ]
 
-SEED_RECIPES = SEED_RECIPES_BASE + SEED_RECIPES_V2
+# Expansion Batch v3: 12 New Chef Signature & Cafe Menus (rec_41 .. rec_52)
+SEED_RECIPES_V3 = [
+    ("rec_41", "Butter-Poached Lobster Saffron Risotto (รีซอตโต้ล็อบสเตอร์หญ้าฝรั่น)", "Seafood", 1290.0, 32.0, 135, [("ing_51", 120, "g"), ("ing_55", 95, "g"), ("ing_56", 0.15, "g"), ("ing_14", 25, "g"), ("ing_37", 40, "ml"), ("ing_7", 20, "g")]),
+    ("rec_42", "Herb-Crusted NZ Lamb Rack with Balsamic Jus (ซี่โครงแกะนิวซีแลนด์ย่างสมุนไพร)", "Steak", 1150.0, 32.0, 165, [("ing_53", 220, "g"), ("ing_57", 75, "g"), ("ing_58", 15, "ml"), ("ing_16", 15, "g"), ("ing_14", 20, "g")]),
+    ("rec_43", "Chargrilled Iberico Pork Secreto Miso Glaze (หมูไอเบอริโกย่างซอสมิโซะงาคั่ว)", "Main Course", 790.0, 30.0, 310, [("ing_54", 180, "g"), ("ing_65", 30, "ml"), ("ing_57", 65, "g"), ("ing_4", 15, "ml")]),
+    ("rec_44", "Hamachi Crudo with Yuzu Ponzu & Avocado (ฮามาจิครูโดยูซุพอนสึอะโวคาโด)", "Appetizer", 590.0, 30.0, 290, [("ing_52", 100, "g"), ("ing_48", 25, "ml"), ("ing_26", 50, "g"), ("ing_4", 10, "ml")]),
+    ("rec_45", "Canadian Lobster Bisque Tagliolini (พาสต้าซอสล็อบสเตอร์บิสก์เข้มข้น)", "Pasta", 780.0, 32.0, 245, [("ing_51", 80, "g"), ("ing_20", 110, "g"), ("ing_6", 70, "ml"), ("ing_37", 30, "ml"), ("ing_14", 15, "g")]),
+    ("rec_46", "Warm Goat Cheese, Berry & Balsamic Salad (สลัดชีสนมแพะเบอร์รีสดบัลซามิก)", "Salad", 380.0, 28.0, 220, [("ing_59", 60, "g"), ("ing_63", 45, "g"), ("ing_17", 110, "g"), ("ing_58", 20, "ml"), ("ing_4", 15, "ml")]),
+    ("rec_47", "Truffle & Roasted Asparagus Sourdough Tartine (ซาวโดวจ์หน่อไม้ฝรั่งทรัฟเฟิลชีสแพะ)", "Bakery", 340.0, 28.0, 360, [("ing_61", 1, "pcs"), ("ing_59", 45, "g"), ("ing_57", 60, "g"), ("ing_5", 8, "g"), ("ing_4", 10, "ml")]),
+    ("rec_48", "Aburi Hamachi & Miso Sesame Donburi (ข้าวหน้าปลาฮามาจิเบิร์นซอสมิโซะงา)", "Main Course", 540.0, 32.0, 410, [("ing_52", 100, "g"), ("ing_3", 180, "g"), ("ing_65", 25, "ml"), ("ing_13", 1, "pcs"), ("ing_26", 30, "g")]),
+    ("rec_49", "Madagascar Vanilla Bean Crème Brûlée & Berries (เครมบรูเล่วานิลลาบีนเบอร์รีสด)", "Dessert", 260.0, 26.0, 440, [("ing_6", 120, "ml"), ("ing_60", 5, "g"), ("ing_13", 2, "pcs"), ("ing_63", 35, "g")]),
+    ("rec_50", "Kyoto Roasted Hojicha Cream Panna Cotta (พานาคอตต้าโฮจิฉะคั่วเข้มเกียวโต)", "Dessert", 230.0, 26.0, 320, [("ing_62", 5, "g"), ("ing_6", 90, "ml"), ("ing_15", 60, "ml"), ("ing_60", 2, "g")]),
+    ("rec_51", "Iced Kyoto Hojicha Dirty Espresso (โฮจิฉะเดอร์ตี้เอสเพรสโซ่เย็น)", "Beverage", 175.0, 26.0, 550, [("ing_62", 3, "g"), ("ing_23", 18, "g"), ("ing_15", 140, "ml"), ("ing_6", 20, "ml")]),
+    ("rec_52", "Sparkling Lychee Elderflower Yuzu Fizz (ลิ้นจี่เอลเดอร์ฟลาวเวอร์ยูซุโซดา)", "Beverage", 155.0, 24.0, 600, [("ing_64", 35, "ml"), ("ing_22", 20, "ml"), ("ing_63", 15, "g")]),
+]
+
+SEED_RECIPES = SEED_RECIPES_BASE + SEED_RECIPES_V2 + SEED_RECIPES_V3
+_SEED_ING_LOOKUP = {item[0]: item for item in SEED_INGREDIENTS}
+_SEED_REC_LOOKUP = {rec[0]: rec for rec in SEED_RECIPES}
+
+
+def _compute_seed_recipe_unit_cost(rec_id: str) -> float:
+    rec = _SEED_REC_LOOKUP[rec_id]
+    total = 0.0
+    for ing_id, qty_used, unit_used in rec[6]:
+        ing = _SEED_ING_LOOKUP[ing_id]
+        cost_per_base = UnitConverter.compute_cost_per_base_unit(ing[3], ing[4], ing[5])
+        total += UnitConverter.calculate_item_cost(cost_per_base, qty_used, unit_used, ing[6])
+    return round(total, 2)
+
+
+def _build_historical_forecast_orders(now: datetime) -> list[tuple]:
+    """
+    Generates 28 realistic historical COMPLETED/SERVED POS orders spread across
+    the trailing 7 days (days_ago = 6..1 + earlier today) so the Python NumPy
+    np.polyfit regression engine has real multi-day daily order series out of the box.
+    Includes rising-trend menus (v3 signatures & hero drinks), steady staples, and
+    cooling menus so Forecast displays distinct real statistical trends.
+    """
+    # Each entry: (days_ago, hour_offset, table, order_type, [(recipe_id, qty, note), ...])
+    schedule: list[tuple[int, int, str, str, list[tuple[str, int, str]]]] = [
+        # Day -6 (6 days ago): baseline + cooling menus slightly busier
+        (6, 5, "โต๊ะ 01", "ทานที่ร้าน (Dine-In)", [("rec_1", 1, ""), ("rec_6", 3, ""), ("rec_11", 3, ""), ("rec_18", 3, "")]),
+        (6, 4, "โต๊ะ 03", "ทานที่ร้าน (Dine-In)", [("rec_4", 2, ""), ("rec_26", 3, ""), ("rec_8", 2, ""), ("rec_16", 2, "")]),
+        (6, 3, "โต๊ะ 05", "ทานที่ร้าน (Dine-In)", [("rec_41", 1, ""), ("rec_43", 1, ""), ("rec_48", 1, ""), ("rec_51", 1, "")]),
+        (6, 2, "รับกลับบ้าน (Takeaway)", "กลับบ้าน (Takeaway)", [("rec_12", 1, ""), ("rec_40", 1, ""), ("rec_49", 1, ""), ("rec_52", 1, "")]),
+        # Day -5 (5 days ago)
+        (5, 5, "โต๊ะ 02", "ทานที่ร้าน (Dine-In)", [("rec_1", 1, ""), ("rec_2", 1, ""), ("rec_6", 3, ""), ("rec_26", 2, "")]),
+        (5, 4, "โต๊ะ 06", "ทานที่ร้าน (Dine-In)", [("rec_9", 2, ""), ("rec_11", 2, ""), ("rec_18", 2, ""), ("rec_30", 2, "")]),
+        (5, 3, "VIP-01", "ทานที่ร้าน (Dine-In)", [("rec_42", 1, ""), ("rec_44", 1, ""), ("rec_45", 1, ""), ("rec_47", 1, "")]),
+        (5, 2, "โต๊ะ 04", "ทานที่ร้าน (Dine-In)", [("rec_17", 1, ""), ("rec_43", 1, ""), ("rec_50", 1, ""), ("rec_51", 2, "")]),
+        # Day -4 (4 days ago): mid-week build-up
+        (4, 5, "โต๊ะ 01", "ทานที่ร้าน (Dine-In)", [("rec_1", 2, ""), ("rec_3", 1, ""), ("rec_8", 2, ""), ("rec_17", 2, "")]),
+        (4, 4, "โต๊ะ 07", "ทานที่ร้าน (Dine-In)", [("rec_4", 2, ""), ("rec_6", 2, ""), ("rec_26", 2, ""), ("rec_11", 2, "")]),
+        (4, 3, "โต๊ะ 03", "ทานที่ร้าน (Dine-In)", [("rec_41", 1, ""), ("rec_43", 2, ""), ("rec_48", 2, ""), ("rec_49", 2, "")]),
+        (4, 2, "รับกลับบ้าน (Takeaway)", "กลับบ้าน (Takeaway)", [("rec_40", 2, ""), ("rec_46", 1, ""), ("rec_51", 2, ""), ("rec_52", 2, "")]),
+        # Day -3 (3 days ago): rising signatures gain momentum
+        (3, 5, "โต๊ะ 02", "ทานที่ร้าน (Dine-In)", [("rec_1", 2, ""), ("rec_2", 2, ""), ("rec_10", 2, ""), ("rec_17", 2, "")]),
+        (3, 4, "โต๊ะ 08", "ทานที่ร้าน (Dine-In)", [("rec_4", 2, ""), ("rec_9", 2, ""), ("rec_18", 1, ""), ("rec_30", 2, "")]),
+        (3, 3, "VIP-01", "ทานที่ร้าน (Dine-In)", [("rec_41", 2, ""), ("rec_42", 2, ""), ("rec_45", 2, ""), ("rec_48", 2, "")]),
+        (3, 2, "โต๊ะ 05", "ทานที่ร้าน (Dine-In)", [("rec_43", 2, ""), ("rec_44", 2, ""), ("rec_47", 2, ""), ("rec_52", 3, "")]),
+        # Day -2 (2 days ago): strong weekend-like surge
+        (2, 5, "โต๊ะ 04", "ทานที่ร้าน (Dine-In)", [("rec_1", 3, ""), ("rec_2", 2, ""), ("rec_17", 3, ""), ("rec_33", 2, "")]),
+        (2, 4, "โต๊ะ 06", "ทานที่ร้าน (Dine-In)", [("rec_4", 2, ""), ("rec_8", 2, ""), ("rec_6", 1, ""), ("rec_26", 1, "")]),
+        (2, 3, "VIP-01", "ทานที่ร้าน (Dine-In)", [("rec_41", 2, ""), ("rec_42", 2, ""), ("rec_43", 3, ""), ("rec_49", 3, "")]),
+        (2, 2, "รับกลับบ้าน (Takeaway)", "กลับบ้าน (Takeaway)", [("rec_40", 3, ""), ("rec_48", 3, ""), ("rec_50", 2, ""), ("rec_51", 3, "")]),
+        # Day -1 (yesterday): peak demand for trending dishes
+        (1, 5, "โต๊ะ 01", "ทานที่ร้าน (Dine-In)", [("rec_1", 3, ""), ("rec_2", 3, ""), ("rec_17", 3, ""), ("rec_36", 2, "")]),
+        (1, 4, "โต๊ะ 03", "ทานที่ร้าน (Dine-In)", [("rec_4", 2, ""), ("rec_9", 2, ""), ("rec_11", 1, ""), ("rec_18", 1, "")]),
+        (1, 3, "โต๊ะ 07", "ทานที่ร้าน (Dine-In)", [("rec_41", 3, ""), ("rec_43", 3, ""), ("rec_45", 2, ""), ("rec_48", 3, "")]),
+        (1, 2, "โต๊ะ 05", "ทานที่ร้าน (Dine-In)", [("rec_42", 2, ""), ("rec_44", 3, ""), ("rec_47", 3, ""), ("rec_52", 4, "")]),
+        # Day -1 late evening: café desserts & drinks
+        (1, 1, "โต๊ะ 02", "ทานที่ร้าน (Dine-In)", [("rec_40", 3, ""), ("rec_46", 2, ""), ("rec_49", 3, ""), ("rec_51", 4, "")]),
+        # Earlier today (morning/lunch service -> completes 7/7 days of series)
+        (0, 4, "โต๊ะ 01", "ทานที่ร้าน (Dine-In)", [("rec_1", 2, ""), ("rec_17", 3, ""), ("rec_43", 2, ""), ("rec_48", 3, "")]),
+        (0, 3, "โต๊ะ 04", "ทานที่ร้าน (Dine-In)", [("rec_41", 2, ""), ("rec_45", 2, ""), ("rec_49", 2, ""), ("rec_51", 3, "")]),
+        (0, 2, "รับกลับบ้าน (Takeaway)", "กลับบ้าน (Takeaway)", [("rec_40", 2, ""), ("rec_50", 2, ""), ("rec_52", 3, "")]),
+    ]
+
+    result: list[tuple] = []
+    for idx, (days_ago, hours_ago, table, ord_type, lines) in enumerate(schedule, start=1):
+        ts = now - timedelta(days=days_ago, hours=hours_ago)
+        o_items = []
+        for rec_id, qty, note in lines:
+            rec = _SEED_REC_LOOKUP[rec_id]
+            o_items.append(
+                (
+                    rec_id,
+                    rec[1],
+                    qty,
+                    float(rec[3]),
+                    _compute_seed_recipe_unit_cost(rec_id),
+                    note,
+                )
+            )
+        result.append((f"ORD-HIST-{idx:02d}", table, ord_type, "SERVED", ts, o_items))
+    return result
 
 
 def _insert_ingredients(db: Session, items: list[tuple]) -> None:
@@ -312,6 +427,86 @@ def _insert_v2_stock_movements(db: Session, now: datetime) -> None:
         )
 
 
+def _build_v3_sample_orders(now: datetime) -> list[tuple]:
+    return [
+        (
+            "ORD-7808",
+            "VIP-01",
+            "ทานที่ร้าน (Dine-In)",
+            "SERVED",
+            now - timedelta(minutes=65),
+            [
+                ("rec_41", "Butter-Poached Lobster Saffron Risotto (รีซอตโต้ล็อบสเตอร์หญ้าฝรั่น)", 1, 1290.0, 382.97, "ข้าวอัลเดนเต้"),
+                ("rec_42", "Herb-Crusted NZ Lamb Rack with Balsamic Jus (ซี่โครงแกะนิวซีแลนด์ย่างสมุนไพร)", 1, 1150.0, 339.24, "สุก Medium-Rare"),
+                ("rec_49", "Madagascar Vanilla Bean Crème Brûlée & Berries (เครมบรูเล่วานิลลาบีนเบอร์รีสด)", 2, 260.0, 66.59, ""),
+            ],
+        ),
+        (
+            "ORD-7809",
+            "โต๊ะ 03",
+            "ทานที่ร้าน (Dine-In)",
+            "READY",
+            now - timedelta(minutes=12),
+            [
+                ("rec_43", "Chargrilled Iberico Pork Secreto Miso Glaze (หมูไอเบอริโกย่างซอสมิโซะงาคั่ว)", 1, 790.0, 223.80, "แยกซอสมิโซะ"),
+                ("rec_44", "Hamachi Crudo with Yuzu Ponzu & Avocado (ฮามาจิครูโดยูซุพอนสึอะโวคาโด)", 1, 590.0, 173.49, ""),
+                ("rec_52", "Sparkling Lychee Elderflower Yuzu Fizz (ลิ้นจี่เอลเดอร์ฟลาวเวอร์ยูซุโซดา)", 2, 155.0, 35.98, "น้ำแข็งน้อย"),
+            ],
+        ),
+        (
+            "ORD-7810",
+            "รับกลับบ้าน (Takeaway)",
+            "กลับบ้าน (Takeaway)",
+            "COOKING",
+            now - timedelta(minutes=3),
+            [
+                ("rec_47", "Truffle & Roasted Asparagus Sourdough Tartine (ซาวโดวจ์หน่อไม้ฝรั่งทรัฟเฟิลชีสแพะ)", 1, 340.0, 94.50, "อบกรอบพิเศษ"),
+                ("rec_51", "Iced Kyoto Hojicha Dirty Espresso (โฮจิฉะเดอร์ตี้เอสเพรสโซ่เย็น)", 2, 175.0, 43.80, "หวาน 25%"),
+            ],
+        ),
+    ]
+
+
+def _insert_v3_stock_movements(db: Session, now: datetime) -> None:
+    ing_map = {
+        i.id: i
+        for i in db.query(Ingredient)
+        .filter(
+            Ingredient.id.in_(
+                ["ing_51", "ing_52", "ing_53", "ing_54", "ing_62", "ing_63"]
+            )
+        )
+        .all()
+    }
+    v3_samples = [
+        ("ing_51", "RESTOCK", Decimal("4.500"), Decimal("0.000"), Decimal("4.500"), "PO-2026-101", "Manager", "รับเข้าหางล็อบสเตอร์แคนาดาสดรอบเช้า (Ocean Fresh Co.)", now - timedelta(hours=3, minutes=30)),
+        ("ing_52", "RESTOCK", Decimal("7.200"), Decimal("0.000"), Decimal("7.200"), "PO-2026-102", "Manager", "รับเข้าปลาฮามาจิซาชิมิจากตลาดโทโยสุ (Toyosu Market Direct)", now - timedelta(hours=3, minutes=15)),
+        ("ing_53", "RESTOCK", Decimal("6.500"), Decimal("0.000"), Decimal("6.500"), "PO-2026-103", "Manager", "รับเข้าซี่โครงแกะนิวซีแลนด์เกรดพรีเมียม", now - timedelta(hours=2, minutes=50)),
+        ("ing_62", "RESTOCK", Decimal("1800.000"), Decimal("0.000"), Decimal("1800.000"), "PO-2026-104", "Manager", "เติมสต็อกผงโฮจิฉะเกียวโตล็อตใหม่", now - timedelta(hours=2, minutes=10)),
+        ("ing_51", "ORDER_DEDUCT", Decimal("-0.167"), Decimal("4.667"), Decimal("4.500"), "#ORD-7808", "Cashier (POS)", "ตัดสต็อกอัตโนมัติตามสูตร BOM + Yield (VIP-01)", now - timedelta(minutes=65)),
+        ("ing_54", "ORDER_DEDUCT", Decimal("-0.196"), Decimal("9.196"), Decimal("9.000"), "#ORD-7809", "Cashier (POS)", "ตัดสต็อกอัตโนมัติตามสูตร BOM + Yield (โต๊ะ 03)", now - timedelta(minutes=12)),
+    ]
+    for ing_id, m_type, qty, before, after, ref, actor, note, ts in v3_samples:
+        ing = ing_map.get(ing_id)
+        if not ing:
+            continue
+        db.add(
+            StockMovement(
+                ingredient_id=ing.id,
+                ingredient_name=ing.name,
+                movement_type=m_type,
+                quantity_change=qty,
+                unit=ing.purchase_unit,
+                balance_before=before,
+                balance_after=after,
+                reference_code=ref,
+                actor_role=actor,
+                note=note,
+                created_at=ts,
+            )
+        )
+
+
 def seed_database_if_empty(db: Session) -> None:
     if db.query(Ingredient).count() > 0:
         return
@@ -360,7 +555,13 @@ def seed_database_if_empty(db: Session) -> None:
             ],
         ),
     ]
-    _insert_orders(db, base_orders + _build_v2_sample_orders(now))
+    _insert_orders(
+        db,
+        _build_historical_forecast_orders(now)
+        + base_orders
+        + _build_v2_sample_orders(now)
+        + _build_v3_sample_orders(now),
+    )
 
     db.commit()
     seed_stock_movements_if_empty(db)
@@ -408,6 +609,7 @@ def seed_stock_movements_if_empty(db: Session) -> None:
             )
         )
     _insert_v2_stock_movements(db, now)
+    _insert_v3_stock_movements(db, now)
     db.commit()
 
 
@@ -442,6 +644,85 @@ def seed_expanded_menu_v2_if_missing(db: Session) -> None:
     db.commit()
 
 
+def seed_expanded_menu_v3_if_missing(db: Session) -> None:
+    """
+    Idempotently appends the v3 Chef Signature & Cafe expansion (ing_51..65, rec_41..52,
+    ORD-7808..7810, and 6 inventory ledger entries) into an existing database without
+    disturbing existing stocks, orders, or demo low-stock items.
+    """
+    if db.query(Ingredient).filter(Ingredient.id == "ing_51").first() is not None:
+        return
+
+    now = datetime.now(timezone.utc)
+    existing_ing_ids = {row[0] for row in db.query(Ingredient.id).all()}
+    new_ings = [item for item in SEED_INGREDIENTS_V3 if item[0] not in existing_ing_ids]
+    if new_ings:
+        _insert_ingredients(db, new_ings)
+
+    # Top up Eggs (ing_13) cleanly to support new Crème Brûlée & Donburi daily usage
+    eggs = db.query(Ingredient).filter(Ingredient.id == "ing_13").first()
+    if eggs and eggs.purchase_unit.strip().lower() == "pcs" and float(eggs.current_stock) <= 360.0:
+        before = Decimal(str(eggs.current_stock))
+        after = Decimal("540.000")
+        eggs.current_stock = after
+        eggs.min_stock_alert = Decimal("150.000")
+        db.add(
+            StockMovement(
+                ingredient_id=eggs.id,
+                ingredient_name=eggs.name,
+                movement_type="RESTOCK",
+                quantity_change=after - before,
+                unit=eggs.purchase_unit,
+                balance_before=before,
+                balance_after=after,
+                reference_code="PO-2026-105",
+                actor_role="Manager",
+                note="เติมสต็อกไข่ไก่เพิ่มรองรับเมนูใหม่ (Crème Brûlée & Donburi)",
+                created_at=now - timedelta(hours=2),
+            )
+        )
+
+    existing_rec_ids = {row[0] for row in db.query(Recipe.id).all()}
+    new_recs = [rec for rec in SEED_RECIPES_V3 if rec[0] not in existing_rec_ids]
+    if new_recs:
+        _insert_recipes(db, new_recs, now)
+
+    existing_ord_nums = {row[0] for row in db.query(Order.order_number).all()}
+    new_orders = [
+        o for o in _build_v3_sample_orders(now) if o[0] not in existing_ord_nums
+    ]
+    if new_orders:
+        _insert_orders(db, new_orders)
+
+    _insert_v3_stock_movements(db, now)
+    db.commit()
+
+
+def seed_historical_forecast_orders_if_missing(db: Session) -> None:
+    """
+    Idempotently seeds 28 historical SERVED POS orders across the last 7 days
+    so the NumPy np.polyfit trend regression activates on real multi-day history
+    even on an already-initialized database.
+    """
+    if db.query(Order).filter(Order.order_number == "ORD-HIST-01").first() is not None:
+        return
+    if db.query(Recipe).count() == 0:
+        return
+
+    now = datetime.now(timezone.utc)
+    existing_nums = {row[0] for row in db.query(Order.order_number).all()}
+    existing_rec_ids = {row[0] for row in db.query(Recipe.id).all()}
+    hist_orders = []
+    for o in _build_historical_forecast_orders(now):
+        if o[0] in existing_nums:
+            continue
+        if all(it[0] in existing_rec_ids for it in o[5]):
+            hist_orders.append(o)
+    if hist_orders:
+        _insert_orders(db, hist_orders)
+        db.commit()
+
+
 def migrate_legacy_data_fixes(db: Session) -> None:
     """
     Idempotently repairs legacy seed data in an existing database:
@@ -463,9 +744,9 @@ def migrate_legacy_data_fixes(db: Session) -> None:
     if eggs and eggs.purchase_unit.strip().lower() == "pack":
         eggs.purchase_unit = "pcs"
         if float(eggs.current_stock) == 120.0:
-            eggs.current_stock = Decimal("360.000")
+            eggs.current_stock = Decimal("540.000")
         if float(eggs.min_stock_alert) == 20.0:
-            eggs.min_stock_alert = Decimal("120.000")
+            eggs.min_stock_alert = Decimal("150.000")
         eggs.cost_per_base_unit = Decimal(
             str(
                 UnitConverter.compute_cost_per_base_unit(
