@@ -12,17 +12,12 @@ class CalculatorService:
     def serialize_ingredient(ing: Ingredient) -> dict[str, Any]:
         stock_val = float(ing.current_stock)
         min_alert_val = float(ing.min_stock_alert)
-        unit_lower = ing.purchase_unit.lower()
         is_low = stock_val <= min_alert_val
-
-        if unit_lower in ("kg", "l"):
-            is_critical = stock_val <= 1.0
-        elif unit_lower in ("pcs", "can", "pack"):
-            is_critical = stock_val <= 3.0
-        elif unit_lower == "g":
-            is_critical = stock_val <= 200.0
-        else:
-            is_critical = stock_val <= max(min_alert_val * 0.4, 2.0)
+        # Consistent critical threshold: only critical when already at/below min_stock_alert
+        # and at/below 40% of min_stock_alert (or completely depleted at 0).
+        is_critical = stock_val <= 0.0 or (
+            is_low and min_alert_val > 0.0 and stock_val <= min_alert_val * 0.4
+        )
 
         return {
             "id": ing.id,
@@ -33,8 +28,9 @@ class CalculatorService:
             "purchaseUnit": ing.purchase_unit,
             "costPerBaseUnit": round(float(ing.cost_per_base_unit), 6),
             "yieldPercent": round(float(ing.yield_percent), 2),
-            "currentStock": round(float(ing.current_stock), 2),
-            "minStockAlert": round(float(ing.min_stock_alert), 2),
+            "currentStock": round(float(ing.current_stock), 3),
+            "minStockAlert": round(float(ing.min_stock_alert), 3),
+            "shelfLifeDays": int(ing.shelf_life_days),
             "supplier": ing.supplier,
             "isLowStock": is_low,
             "isCriticalStock": is_critical,
@@ -49,8 +45,11 @@ class CalculatorService:
             ing = ri.ingredient
             if not ing:
                 continue
-            needed_in_stock_unit = UnitConverter.convert(
-                float(ri.quantity_used), ri.unit, ing.purchase_unit
+            needed_in_stock_unit = UnitConverter.calculate_raw_stock_required(
+                float(ri.quantity_used),
+                ri.unit,
+                ing.purchase_unit,
+                float(ing.yield_percent),
             )
             if needed_in_stock_unit <= 0:
                 continue
@@ -86,7 +85,7 @@ class CalculatorService:
                     "unit": ri.unit,
                     "costPerBaseUnit": round(float(ing.cost_per_base_unit), 6),
                     "yieldPercent": round(float(ing.yield_percent), 2),
-                    "currentStock": round(float(ing.current_stock), 2),
+                    "currentStock": round(float(ing.current_stock), 3),
                     "purchaseUnit": ing.purchase_unit,
                     "itemCost": round(item_cost, 2),
                 }
@@ -182,9 +181,6 @@ class CalculatorService:
         for r in recipes:
             built = cls.build_recipe_response(r)
             units_sold = int(r.units_sold_monthly)
-            if r.sales_logs:
-                latest_log = max(r.sales_logs, key=lambda s: s.period)
-                units_sold = max(units_sold, int(latest_log.quantity_sold))
 
             selling_price = built["sellingPrice"]
             total_cost = built["totalCost"]
@@ -206,9 +202,7 @@ class CalculatorService:
                 }
             )
 
-        avg_units = sum(e["unitsSold"] for e in evaluated) / len(evaluated)
-        avg_margin = sum(e["contributionMargin"] for e in evaluated) / len(evaluated)
-
+        total_units_sold = sum(e["unitsSold"] for e in evaluated)
         total_revenue = sum(e["totalRevenue"] for e in evaluated)
         total_food_cost = sum(e["totalCostAll"] for e in evaluated)
         total_gross_profit = sum(e["totalProfit"] for e in evaluated)
@@ -216,13 +210,23 @@ class CalculatorService:
             (total_food_cost / total_revenue) * 100.0 if total_revenue > 0 else 0.0
         )
 
+        # Standard Kasavana & Smith Menu Engineering Matrix benchmarks:
+        # 1. Popularity Threshold (70% Rule): (1 / N) * 0.70 * total_units_sold
+        # 2. Profitability Threshold (Weighted Average Contribution Margin): total_gross_profit / total_units_sold
+        popularity_benchmark = (total_units_sold / len(evaluated)) * 0.70
+        weighted_avg_margin = (
+            total_gross_profit / total_units_sold
+            if total_units_sold > 0
+            else sum(e["contributionMargin"] for e in evaluated) / len(evaluated)
+        )
+
         counts = {"stars": 0, "plowhorses": 0, "puzzles": 0, "dogs": 0}
         cat_map: dict[str, dict[str, Any]] = {}
         items = []
 
         for e in evaluated:
-            high_vol = e["unitsSold"] >= avg_units
-            high_margin = e["contributionMargin"] >= avg_margin
+            high_vol = e["unitsSold"] >= popularity_benchmark
+            high_margin = e["contributionMargin"] >= weighted_avg_margin
 
             if high_vol and high_margin:
                 quadrant = "STAR"
@@ -293,8 +297,10 @@ class CalculatorService:
         )
 
         return {
-            "averageUnitsSold": round(avg_units, 1),
-            "averageContributionMargin": round(avg_margin, 2),
+            "averageUnitsSold": round(popularity_benchmark, 1),
+            "averageContributionMargin": round(weighted_avg_margin, 2),
+            "popularityBenchmark": round(popularity_benchmark, 1),
+            "weightedAverageMargin": round(weighted_avg_margin, 2),
             "totalRevenue": round(total_revenue, 2),
             "totalFoodCost": round(total_food_cost, 2),
             "totalGrossProfit": round(total_gross_profit, 2),

@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import { formatCurrency, formatNumber } from "@/lib/formatters";
+import { formatCurrency, formatStockQty } from "@/lib/formatters";
 import type { AutoPoSummary, AutoPurchaseOrder } from "@/types";
 
 interface AutoPoModalProps {
@@ -391,7 +391,7 @@ export function AutoPoModal({
                               </p>
                             </td>
                             <td className="px-3 py-2.5 text-right tabular-nums text-amber-300 font-semibold">
-                              {formatNumber(it.currentStock, 2)} {it.unit}
+                              {formatStockQty(it.currentStock)} {it.unit}
                             </td>
                             <td className="px-3 py-2.5 text-right">
                               <div className="inline-flex items-center gap-1">

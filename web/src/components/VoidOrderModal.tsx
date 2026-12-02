@@ -18,7 +18,8 @@ interface VoidOrderModalProps {
   onClose: () => void;
   onSuccess: (
     orderNumber: string,
-    restoredItems: VoidOrderRestoredItem[]
+    restoredItems: VoidOrderRestoredItem[],
+    stockRestored: boolean
   ) => Promise<void> | void;
   onError: (message: string) => void;
 }
@@ -30,11 +31,16 @@ export function VoidOrderModal({
   onError,
 }: VoidOrderModalProps) {
   const [reason, setReason] = useState(QUICK_VOID_REASONS[0]);
+  const [restoreStock, setRestoreStock] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+
+  const alreadyServed = order?.kdsStatus === "SERVED";
 
   useEffect(() => {
     if (order) {
       setReason(QUICK_VOID_REASONS[0]);
+      // Default to NOT restoring raw inventory if dishes were already served to table
+      setRestoreStock(order.kdsStatus !== "SERVED");
     }
   }, [order]);
 
@@ -46,9 +52,14 @@ export function VoidOrderModal({
     try {
       const res = await api.voidOrder(
         order.id,
-        reason.trim() || QUICK_VOID_REASONS[0]
+        reason.trim() || QUICK_VOID_REASONS[0],
+        restoreStock
       );
-      await onSuccess(order.orderNumber, res.restoredItems);
+      await onSuccess(
+        order.orderNumber,
+        res.restoredItems,
+        res.stockRestored ?? restoreStock
+      );
       onClose();
     } catch (err) {
       onError(err instanceof Error ? err.message : "ยกเลิกบิลไม่สำเร็จ");
@@ -90,17 +101,68 @@ export function VoidOrderModal({
           </button>
         </div>
 
-        <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 p-3.5 text-xs space-y-1">
+        <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 p-3.5 text-xs space-y-1.5">
           <p className="font-bold text-amber-200 flex items-center gap-1.5">
             <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
             บิล #{order.orderNumber} • {order.tableNumber}
+            {order.kdsStatus && (
+              <span className="ml-auto rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-extrabold text-slate-200">
+                KDS: {order.kdsStatus}
+              </span>
+            )}
           </p>
           <p className="text-amber-100/80">
             ยอดขาย {formatCurrency(order.totalAmount)} ({order.items.length} เมนู)
-            — ระบบจะคืนสต็อกวัตถุดิบทั้งหมดกลับเข้าคลัง บันทึกลง{" "}
-            <span className="font-mono">stock_movements (ORDER_VOID)</span>{" "}
-            และนำคิวออกจากจอครัวทันที
+            {alreadyServed
+              ? " — คำเตือน: บิลนี้ปรุงและเสิร์ฟไปแล้ว แนะนำยกเลิกโดยไม่คืนสต็อกดิบกลับคลัง"
+              : " — หากเลือกคืนสต็อก ระบบจะคืนตามปริมาณที่ตัดจริงใน Audit Log และนำคิวออกจากจอครัวทันที"}
           </p>
+        </div>
+
+        {/* Stock Restoration Mode */}
+        <div className="grid grid-cols-1 gap-2 text-xs">
+          <label
+            className={`flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer transition ${
+              restoreStock
+                ? "bg-emerald-500/10 border-emerald-500/45 text-emerald-100"
+                : "bg-white/[0.02] border-white/10 text-slate-400"
+            }`}
+          >
+            <input
+              type="radio"
+              name="voidMode"
+              checked={restoreStock}
+              onChange={() => setRestoreStock(true)}
+              className="mt-0.5 accent-emerald-400"
+            />
+            <div>
+              <p className="font-bold">ยกเลิกบิล + คืนสต็อกวัตถุดิบ (ORDER_VOID)</p>
+              <p className="text-[11px] opacity-80">
+                ใช้เมื่อยังไม่ได้ปรุงอาหารหรือกดผิดบิล — คืนปริมาณตามที่ตัดจริง
+              </p>
+            </div>
+          </label>
+          <label
+            className={`flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer transition ${
+              !restoreStock
+                ? "bg-rose-500/10 border-rose-500/45 text-rose-100"
+                : "bg-white/[0.02] border-white/10 text-slate-400"
+            }`}
+          >
+            <input
+              type="radio"
+              name="voidMode"
+              checked={!restoreStock}
+              onChange={() => setRestoreStock(false)}
+              className="mt-0.5 accent-rose-400"
+            />
+            <div>
+              <p className="font-bold">ยกเลิกบิลแบบไม่คืนสต็อก (อาหารปรุง/เสิร์ฟแล้ว)</p>
+              <p className="text-[11px] opacity-80">
+                ตัดยอดขายออกจากบิล แต่ไม่บวกวัตถุดิบดิบกลับเข้าคลัง (ตรงตามของจริง)
+              </p>
+            </div>
+          </label>
         </div>
 
         <div>
@@ -142,7 +204,11 @@ export function VoidOrderModal({
             className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500 px-4 py-2 text-xs font-extrabold text-white hover:bg-rose-400 disabled:opacity-40 transition"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            {submitting ? "กำลังคืนสต็อก..." : "ยืนยันยกเลิกบิล & คืนสต็อก"}
+            {submitting
+              ? "กำลังดำเนินการ..."
+              : restoreStock
+              ? "ยืนยันยกเลิกบิล & คืนสต็อก"
+              : "ยืนยันยกเลิกบิล (ไม่คืนสต็อก)"}
           </button>
         </div>
       </form>

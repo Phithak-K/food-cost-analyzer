@@ -12,6 +12,13 @@ export function formatNumber(value: number, decimals = 0): string {
   });
 }
 
+export function formatStockQty(value: number): string {
+  return value.toLocaleString("th-TH", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 3,
+  });
+}
+
 export function formatPercent(value: number, decimals = 1): string {
   return `${value.toFixed(decimals)}%`;
 }
@@ -69,10 +76,21 @@ const VOL_MAP: Record<string, number> = {
   cup: 240,
 };
 
+const COUNT_UNITS = new Set(["pcs", "pc", "piece", "pieces", "unit", "units", "egg", "ฟอง", "ชิ้น", "slice", "doz", "dozen"]);
+
+export function getCompatibleUnitsClient(purchaseUnit: string): string[] {
+  const u = purchaseUnit.trim().toLowerCase();
+  if (u in MASS_MAP) return ["g", "kg"];
+  if (u in VOL_MAP) return ["ml", "L", "tbsp", "tsp", "cup"];
+  if (COUNT_UNITS.has(u)) return ["pcs"];
+  return [purchaseUnit.trim() || "pcs"];
+}
+
 export function toBaseUnitClient(quantity: number, unit: string): number {
   const u = unit.trim().toLowerCase();
   if (u in MASS_MAP) return quantity * MASS_MAP[u];
   if (u in VOL_MAP) return quantity * VOL_MAP[u];
+  if (u === "doz" || u === "dozen") return quantity * 12;
   return quantity;
 }
 
@@ -85,6 +103,22 @@ export function calculateLineCostClient(
   const baseQty = toBaseUnitClient(quantityUsed, unitUsed);
   const effectiveYield = yieldPercent > 0 ? yieldPercent / 100 : 1;
   return (baseQty * costPerBaseUnit) / effectiveYield;
+}
+
+export function calculateRawStockRequiredClient(
+  quantityUsed: number,
+  unitUsed: string,
+  stockUnit: string,
+  yieldPercent = 100
+): number {
+  const effectiveYield = yieldPercent > 0 ? yieldPercent / 100 : 1;
+  if (unitUsed.trim().toLowerCase() === stockUnit.trim().toLowerCase()) {
+    return quantityUsed / effectiveYield;
+  }
+  const totalBase = toBaseUnitClient(quantityUsed, unitUsed);
+  const basePerStock = toBaseUnitClient(1, stockUnit);
+  const netInStockUnit = basePerStock > 0 ? totalBase / basePerStock : quantityUsed;
+  return netInStockUnit / effectiveYield;
 }
 
 /**

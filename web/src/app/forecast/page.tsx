@@ -30,7 +30,7 @@ import type { ForecastSummary, IngredientForecast } from "@/types";
 const DAY_LABELS = ["จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส.", "อา."];
 
 export default function ForecastPage() {
-  const { stockSyncVersion, refreshCatalog, showToast } = useApp();
+  const { authVerified, role, stockSyncVersion, refreshCatalog, showToast } = useApp();
   const [data, setData] = useState<ForecastSummary | null>(null);
   const [riskFilter, setRiskFilter] = useState<"ALL" | "CRITICAL" | "WARNING" | "SAFE">("ALL");
   const [selectedItem, setSelectedItem] = useState<IngredientForecast | null>(null);
@@ -55,15 +55,16 @@ export default function ForecastPage() {
   }, []);
 
   useEffect(() => {
+    if (!authVerified || role !== "manager") return;
     void loadForecast();
-  }, [loadForecast, stockSyncVersion]);
+  }, [authVerified, role, loadForecast, stockSyncVersion]);
 
   const filteredItems =
     data?.items.filter((i) => riskFilter === "ALL" || i.riskLevel === riskFilter) || [];
 
   const trendChartData =
     selectedItem?.projected7DayTrend.map((val, idx) => ({
-      day: DAY_LABELS[idx] || `D+${idx + 1}`,
+      day: selectedItem.projected7DayLabels?.[idx] || DAY_LABELS[idx] || `D+${idx + 1}`,
       usage: val,
     })) || [];
 
@@ -295,7 +296,8 @@ export default function ForecastPage() {
                   <div className="flex items-center justify-between text-[11px] pt-1">
                     {item.suggestedOrder7Days > 0 ? (
                       <span className="text-sky-300 font-bold">
-                        สั่งเพิ่มแนะนำ: {item.suggestedOrder7Days}{" "}
+                        สั่งเพิ่มแนะนำ ({item.orderHorizonDays ?? Math.min(7, item.shelfLifeDays)} วัน):{" "}
+                        {item.suggestedOrder7Days}{" "}
                         {item.purchaseUnit} ({formatCurrency(item.suggestedOrderValue)})
                       </span>
                     ) : (

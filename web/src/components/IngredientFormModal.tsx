@@ -36,6 +36,7 @@ const DEFAULT_FORM = {
   yieldPercent: "100",
   currentStock: "20",
   minStockAlert: "5",
+  shelfLifeDays: "7",
   supplier: "Gourmet Supplier",
 };
 
@@ -61,6 +62,7 @@ export function IngredientFormModal({
         yieldPercent: String(editing.yieldPercent),
         currentStock: String(editing.currentStock),
         minStockAlert: String(editing.minStockAlert),
+        shelfLifeDays: String(editing.shelfLifeDays ?? 7),
         supplier: editing.supplier,
       });
     } else {
@@ -83,6 +85,7 @@ export function IngredientFormModal({
         yieldPercent: parseFloat(formState.yieldPercent) || 100,
         currentStock: parseFloat(formState.currentStock) || 0,
         minStockAlert: parseFloat(formState.minStockAlert) || 5,
+        shelfLifeDays: Math.max(1, parseInt(formState.shelfLifeDays, 10) || 7),
         supplier: formState.supplier.trim(),
       };
       if (editing) {
@@ -244,6 +247,37 @@ export function IngredientFormModal({
               value={formState.currentStock}
               onChange={(e) =>
                 setFormState({ ...formState, currentStock: e.target.value })
+              }
+              className="input-dark"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-300 mb-1">
+              อายุเก็บรักษา (วัน)
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={730}
+              required
+              value={formState.shelfLifeDays}
+              onChange={(e) =>
+                setFormState({ ...formState, shelfLifeDays: e.target.value })
+              }
+              className="input-dark"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-300 mb-1">
+              เกณฑ์เตือนสต็อกต่ำ
+            </label>
+            <input
+              type="number"
+              step="any"
+              min={0}
+              value={formState.minStockAlert}
+              onChange={(e) =>
+                setFormState({ ...formState, minStockAlert: e.target.value })
               }
               className="input-dark"
             />

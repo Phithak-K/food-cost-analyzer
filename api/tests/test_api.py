@@ -715,7 +715,8 @@ def test_void_order_compensating_transaction_and_ws_broadcast(client: TestClient
         i["id"]: i["currentStock"]
         for i in client.get("/api/ingredients").json()["data"]
     }
-    assert ings_after_order["ing_1"] == pytest.approx(salmon_before - 0.18, abs=0.01)
+    # rec_1 uses 180g salmon at 92% yield -> 180 / 0.92 = 195.652g -> 0.196 kg deducted
+    assert ings_after_order["ing_1"] == pytest.approx(salmon_before - 0.196, abs=0.001)
 
     with client.websocket_connect("/ws") as ws:
         assert ws.receive_json()["event"] == "CONNECTED"
@@ -892,3 +893,448 @@ def test_security_hardening_headers_cors_ws_rbac_and_login_rate_limit(client: Te
             assert blocked.headers.get("retry-after") == "60"
         finally:
             reset_login_rate_limit()
+
+
+def test_unit_compatibility_guards_and_eggs_unit_fix(client: TestClient):
+    from app.utils.unit_converter import IncompatibleUnitError
+
+    # 1. Cross-dimension and container-vs-count conversions must raise IncompatibleUnitError
+    with pytest.raises(IncompatibleUnitError):
+        UnitConverter.convert(100.0, "g", "L")
+    with pytest.raises(IncompatibleUnitError):
+        UnitConverter.convert(1.0, "pcs", "pack")
+    with pytest.raises(IncompatibleUnitError):
+        UnitConverter.convert(1.0, "can", "bottle")
+    assert UnitConverter.convert(1.0, "pack", "pack") == 1.0
+    assert UnitConverter.convert(12.0, "pcs", "dozen") == 1.0
+
+    # 2. Seeded Eggs (ing_13) use pcs (30 pcs / 165 THB = 5.50 THB/pcs)
+    ings = {i["id"]: i for i in client.get("/api/ingredients").json()["data"]}
+    eggs = ings["ing_13"]
+    assert eggs["purchaseUnit"] == "pcs"
+    assert eggs["purchaseQuantity"] == 30.0
+    assert eggs["costPerBaseUnit"] == pytest.approx(5.5, abs=1e-4)
+
+    # 3. Creating a recipe with an incompatible unit (Olive Oil L used in grams) must return 400
+    bad_rec = client.post(
+        "/api/recipes",
+        json={
+            "name": "Invalid Unit Dish",
+            "category": "Main Course",
+            "sellingPrice": 200.0,
+            "items": [{"ingredientId": "ing_4", "quantityUsed": 20, "unit": "g"}],
+        },
+    )
+    assert bad_rec.status_code == 400
+
+    # 4. Changing an ingredient's purchaseUnit to an incompatible unit while used in recipes must return 400
+    bad_upd = client.put("/api/ingredients/ing_1", json={"purchaseUnit": "L"})
+    assert bad_upd.status_code == 400
+
+
+def test_gram_precision_and_yield_aware_stock_deduction(client: TestClient):
+    # Create an ingredient with 50% yield and 1.000 kg stock
+    ing = client.post(
+        "/api/ingredients",
+        json={
+            "name": "Precision Yield Test Saffron",
+            "category": "Specialty",
+            "purchasePrice": 1000.0,
+            "purchaseQuantity": 1.0,
+            "purchaseUnit": "kg",
+            "yieldPercent": 50.0,
+            "currentStock": 1.0,
+            "minStockAlert": 0.2,
+            "shelfLifeDays": 60,
+            "supplier": "Precision Co.",
+        },
+    ).json()["data"]
+
+    # Recipe uses 4g edible -> at 50% yield, raw consumption is 8g = 0.008 kg (would have rounded to 0.01 or 0.00 under _dec2!)
+    rec_small = client.post(
+        "/api/recipes",
+        json={
+            "name": "Tiny Saffron Dish",
+            "category": "Appetizer",
+            "sellingPrice": 250.0,
+            "unitsSoldMonthly": 30,
+            "items": [{"ingredientId": ing["id"], "quantityUsed": 4, "unit": "g"}],
+        },
+    ).json()["data"]
+
+    # Recipe using 250g edible at 50% yield needs 500g (0.500 kg) raw -> maxPortionsAvailable must be 2 (NOT 4!)
+    rec_yield = client.post(
+        "/api/recipes",
+        json={
+            "name": "Half Yield Dish",
+            "category": "Main Course",
+            "sellingPrice": 900.0,
+            "unitsSoldMonthly": 30,
+            "items": [{"ingredientId": ing["id"], "quantityUsed": 250, "unit": "g"}],
+        },
+    ).json()["data"]
+    assert rec_yield["maxPortionsAvailable"] == 2
+
+    # Order 1 Tiny Saffron Dish -> stock must drop by exact 0.008 kg to 0.992 kg
+    ord_res = client.post(
+        "/api/orders",
+        json={
+            "tableNumber": "โต๊ะ 02",
+            "items": [{"recipeId": rec_small["id"], "quantity": 1}],
+        },
+    )
+    assert ord_res.status_code == 201
+    order_id = ord_res.json()["data"]["id"]
+
+    ing_after = next(
+        i for i in client.get("/api/ingredients").json()["data"] if i["id"] == ing["id"]
+    )
+    assert ing_after["currentStock"] == pytest.approx(0.992, abs=1e-4)
+
+    # Voiding restores exact 0.008 kg back to 1.000 kg
+    void_res = client.post(f"/api/orders/{order_id}/void", json={"reason": "precision test"})
+    assert void_res.status_code == 200
+    ing_restored = next(
+        i for i in client.get("/api/ingredients").json()["data"] if i["id"] == ing["id"]
+    )
+    assert ing_restored["currentStock"] == pytest.approx(1.0, abs=1e-4)
+
+    # Cleanup unused recipe (rec_small has order history so keep it clean)
+    assert client.delete(f"/api/recipes/{rec_yield['id']}").status_code == 200
+
+
+def test_sales_void_and_edit_decrement_without_double_counting(client: TestClient):
+    # Verify Menu Matrix reflects decrement after voiding an order (SalesLog no longer traps max value)
+    matrix_before = {
+        i["recipeId"]: i["unitsSold"]
+        for i in client.get("/api/analytics/menu-matrix").json()["data"]["items"]
+    }
+    forecast_before = {
+        i["ingredientId"]: i["dailyConsumption"]
+        for i in client.get("/api/analytics/forecast").json()["data"]["items"]
+    }
+
+    ord_res = client.post(
+        "/api/orders",
+        json={
+            "tableNumber": "โต๊ะ 04",
+            "items": [{"recipeId": "rec_1", "quantity": 3}],
+        },
+    )
+    assert ord_res.status_code == 201
+    order_id = ord_res.json()["data"]["id"]
+
+    matrix_mid = {
+        i["recipeId"]: i["unitsSold"]
+        for i in client.get("/api/analytics/menu-matrix").json()["data"]["items"]
+    }
+    assert matrix_mid["rec_1"] == matrix_before["rec_1"] + 3
+
+    # Void the order -> unitsSold in Menu Matrix and Forecast dailyConsumption must revert cleanly
+    assert (
+        client.post(f"/api/orders/{order_id}/void", json={"reason": "revert sales"}).status_code
+        == 200
+    )
+    matrix_after = {
+        i["recipeId"]: i["unitsSold"]
+        for i in client.get("/api/analytics/menu-matrix").json()["data"]["items"]
+    }
+    forecast_after = {
+        i["ingredientId"]: i["dailyConsumption"]
+        for i in client.get("/api/analytics/forecast").json()["data"]["items"]
+    }
+    assert matrix_after["rec_1"] == matrix_before["rec_1"]
+    assert forecast_after["ing_1"] == pytest.approx(forecast_before["ing_1"], abs=1e-3)
+
+    # Editing a recipe to LOWER unitsSoldMonthly must propagate immediately to Menu Matrix
+    rec_orig = client.get("/api/recipes/rec_11").json()["data"]
+    lowered = max(1, rec_orig["unitsSoldMonthly"] - 10)
+    assert (
+        client.put("/api/recipes/rec_11", json={"unitsSoldMonthly": lowered}).status_code
+        == 200
+    )
+    matrix_edited = {
+        i["recipeId"]: i["unitsSold"]
+        for i in client.get("/api/analytics/menu-matrix").json()["data"]["items"]
+    }
+    assert matrix_edited["rec_11"] == lowered
+    # Restore original volume
+    assert (
+        client.put(
+            "/api/recipes/rec_11",
+            json={"unitsSoldMonthly": rec_orig["unitsSoldMonthly"]},
+        ).status_code
+        == 200
+    )
+
+
+def test_forecast_shelf_life_accuracy_perishable_po_cap_and_numpy_trend(client: TestClient):
+    from datetime import datetime, timezone
+    from app.services.forecast_service import DAY_LABELS_TH, ForecastService
+
+    forecast = client.get("/api/analytics/forecast").json()["data"]
+    by_id = {i["ingredientId"]: i for i in forecast["items"]}
+
+    # 1. Jarred Black Truffle Paste (ing_5) must have 90-day shelf life & ZERO spoilage risk
+    truffle = by_id["ing_5"]
+    assert truffle["shelfLifeDays"] == 90
+    assert truffle["riskLevel"] == "SAFE"
+    assert truffle["potentialWasteValue"] == 0.0
+
+    # 2. Matcha Espuma & Whipped Cream (ing_39) must be perishable (3 days, NOT 45 days!)
+    espuma = by_id["ing_39"]
+    assert espuma["shelfLifeDays"] == 3
+
+    # 3. Organic Hen Eggs (ing_13) must report in pcs with realistic 14-day shelf life (NOT 1.5 days of packs!)
+    eggs = by_id["ing_13"]
+    assert eggs["purchaseUnit"] == "pcs"
+    assert eggs["shelfLifeDays"] == 14
+    assert eggs["riskLevel"] == "SAFE"
+
+    # 4. Foie Gras (ing_32, shelf life 4 days) reorder horizon must be capped at 4 days, NOT 7 days or 9.9 kg!
+    foie = by_id["ing_32"]
+    assert foie["shelfLifeDays"] == 4
+    assert foie["orderHorizonDays"] == 4
+
+    auto_po = client.get("/api/ingredients/auto-po").json()["data"]
+    all_po_items = {
+        it["ingredientId"]: it
+        for po in auto_po["purchaseOrders"]
+        for it in po["items"]
+    }
+    if "ing_32" in all_po_items:
+        # Must NOT over-order 9.9 kg of 4-day shelf-life Foie Gras!
+        assert all_po_items["ing_32"]["suggestedQty"] <= foie["dailyConsumption"] * 4.5
+
+    # 5. Dynamic weekday labels start from today's UTC weekday
+    expected_first_day = DAY_LABELS_TH[datetime.now(timezone.utc).weekday()]
+    assert truffle["projected7DayLabels"][0] == expected_first_day
+
+    # 6. Real NumPy polyfit trend responds to upward vs downward 7-day order series (not row index)
+    up_trend = ForecastService.project_7day_demand_numpy(
+        10.0, start_weekday=0, recent_7d_series=[5, 6, 7, 8, 9, 10, 12]
+    )
+    down_trend = ForecastService.project_7day_demand_numpy(
+        10.0, start_weekday=0, recent_7d_series=[12, 10, 9, 8, 7, 6, 5]
+    )
+    assert up_trend[-1] > down_trend[-1]
+
+    # 7. Verify idempotent legacy data migration repairs old pack eggs & default-7 shelf lives
+    from decimal import Decimal
+    from app.database import SessionLocal
+    from app.models import Ingredient
+    from app.seed import SEED_SHELF_LIFE_MAP, migrate_legacy_data_fixes
+
+    db = SessionLocal()
+    try:
+        eggs_row = db.query(Ingredient).filter(Ingredient.id == "ing_13").first()
+        assert eggs_row is not None
+        eggs_row.purchase_unit = "pack"
+        eggs_row.current_stock = Decimal("120.000")
+        eggs_row.min_stock_alert = Decimal("20.000")
+        db.query(Ingredient).filter(
+            Ingredient.id.in_(list(SEED_SHELF_LIFE_MAP.keys()))
+        ).update({"shelf_life_days": 7}, synchronize_session="fetch")
+        db.commit()
+
+        migrate_legacy_data_fixes(db)
+        db.refresh(eggs_row)
+        assert eggs_row.purchase_unit == "pcs"
+        assert float(eggs_row.current_stock) == 360.0
+        assert float(eggs_row.min_stock_alert) == 120.0
+        assert eggs_row.shelf_life_days == 14
+
+        truffle_row = db.query(Ingredient).filter(Ingredient.id == "ing_5").first()
+        assert truffle_row is not None and truffle_row.shelf_life_days == 90
+    finally:
+        db.close()
+
+
+def test_kasavana_smith_matrix_and_consistent_critical_stock(client: TestClient):
+    # 1. Verify true Kasavana & Smith 70% Popularity Rule + Weighted Average CM
+    matrix = client.get("/api/analytics/menu-matrix").json()["data"]
+    items = matrix["items"]
+    total_units = sum(it["unitsSold"] for it in items)
+    expected_pop = round((total_units / len(items)) * 0.70, 1)
+    expected_wcm = round(matrix["totalGrossProfit"] / total_units, 2)
+
+    assert matrix["popularityBenchmark"] == pytest.approx(expected_pop, abs=0.2)
+    assert matrix["averageUnitsSold"] == pytest.approx(expected_pop, abs=0.2)
+    assert matrix["weightedAverageMargin"] == pytest.approx(expected_wcm, abs=0.2)
+    assert matrix["averageContributionMargin"] == pytest.approx(expected_wcm, abs=0.2)
+
+    # 2. Ingredient above minStockAlert must NEVER be falsely flagged as isCriticalStock
+    ing = client.post(
+        "/api/ingredients",
+        json={
+            "name": "Consistency Check Spice",
+            "category": "Specialty",
+            "purchasePrice": 500.0,
+            "purchaseQuantity": 100.0,
+            "purchaseUnit": "g",
+            "currentStock": 180.0,
+            "minStockAlert": 100.0,
+            "shelfLifeDays": 90,
+            "supplier": "Spice Co.",
+        },
+    ).json()["data"]
+    assert ing["isLowStock"] is False
+    assert ing["isCriticalStock"] is False
+    assert client.delete(f"/api/ingredients/{ing['id']}").status_code == 200
+
+
+def test_delete_ingredient_in_use_blocked_and_duplicate_bom_merge(client: TestClient):
+    # 1. Deleting an ingredient referenced by existing recipes must return 409 Conflict
+    del_used = client.delete("/api/ingredients/ing_1")
+    assert del_used.status_code == 409
+
+    # 2. Duplicate ingredient rows in a recipe payload must merge quantities instead of dropping row #2
+    dup_rec = client.post(
+        "/api/recipes",
+        json={
+            "name": "Merged Duplicate Ingredient Test",
+            "category": "Main Course",
+            "sellingPrice": 500.0,
+            "targetCostPercent": 28.0,
+            "unitsSoldMonthly": 50,
+            "items": [
+                {"ingredientId": "ing_1", "quantityUsed": 100, "unit": "g"},
+                {"ingredientId": "ing_1", "quantityUsed": 0.05, "unit": "kg"},
+            ],
+        },
+    )
+    assert dup_rec.status_code == 201
+    data = dup_rec.json()["data"]
+    assert len(data["items"]) == 1
+    assert data["items"][0]["quantityUsed"] == pytest.approx(150.0, abs=1e-3)
+    assert data["targetCostPercent"] == 28.0
+    assert client.delete(f"/api/recipes/{data['id']}").status_code == 200
+
+
+def test_void_historical_ledger_accuracy_no_restore_and_unique_order_numbers(client: TestClient):
+    ing = client.post(
+        "/api/ingredients",
+        json={
+            "name": "Void Drift Guard Beef",
+            "category": "Meat",
+            "purchasePrice": 1000.0,
+            "purchaseQuantity": 1.0,
+            "purchaseUnit": "kg",
+            "yieldPercent": 100.0,
+            "currentStock": 5.0,
+            "minStockAlert": 1.0,
+            "shelfLifeDays": 5,
+            "supplier": "Butcher Co.",
+        },
+    ).json()["data"]
+
+    rec = client.post(
+        "/api/recipes",
+        json={
+            "name": "Void Drift Test Dish",
+            "category": "Main Course",
+            "sellingPrice": 400.0,
+            "unitsSoldMonthly": 40,
+            "items": [{"ingredientId": ing["id"], "quantityUsed": 100, "unit": "g"}],
+        },
+    ).json()["data"]
+
+    # Order #1 deducts 0.100 kg (5.000 -> 4.900)
+    ord1 = client.post(
+        "/api/orders",
+        json={
+            "tableNumber": "โต๊ะ 03",
+            "items": [{"recipeId": rec["id"], "quantity": 1, "note": "สุก Medium"}],
+        },
+    ).json()["data"]
+
+    # Edit recipe BOM AFTER order was placed (change 100g -> 500g!)
+    assert (
+        client.put(
+            f"/api/recipes/{rec['id']}",
+            json={"items": [{"ingredientId": ing["id"], "quantityUsed": 500, "unit": "g"}]},
+        ).status_code
+        == 200
+    )
+
+    # Void Order #1 with restoreStock=True -> must restore exact historical 0.100 kg (4.900 -> 5.000), NOT 0.500 kg!
+    void1 = client.post(
+        f"/api/orders/{ord1['id']}/void",
+        json={"reason": "BOM changed test", "restoreStock": True},
+    )
+    assert void1.status_code == 200
+    assert void1.json()["stockRestored"] is True
+    assert void1.json()["restoredItems"][0]["restoredAmount"] == pytest.approx(0.1, abs=1e-4)
+
+    ing_after_v1 = next(
+        i for i in client.get("/api/ingredients").json()["data"] if i["id"] == ing["id"]
+    )
+    assert ing_after_v1["currentStock"] == pytest.approx(5.0, abs=1e-4)
+
+    # Order #2 (now uses 500g -> 5.000 -> 4.500) -> Void with restoreStock=False (already served!)
+    ord2 = client.post(
+        "/api/orders",
+        json={"tableNumber": "โต๊ะ 05", "items": [{"recipeId": rec["id"], "quantity": 1}]},
+    ).json()["data"]
+    assert ord2["orderNumber"] != ord1["orderNumber"]
+
+    void2 = client.post(
+        f"/api/orders/{ord2['id']}/void",
+        json={"reason": "ลูกค้าไม่พอใจหลังเสิร์ฟ", "restoreStock": False},
+    )
+    assert void2.status_code == 200
+    assert void2.json()["stockRestored"] is False
+    assert void2.json()["restoredItems"] == []
+
+    ing_after_v2 = next(
+        i for i in client.get("/api/ingredients").json()["data"] if i["id"] == ing["id"]
+    )
+    assert ing_after_v2["currentStock"] == pytest.approx(4.5, abs=1e-4)
+
+
+def test_sql_filtered_movements_full_order_aggregates_and_read_endpoint_rbac(client: TestClient):
+    # 1. SQL-level filtering BEFORE limit on stock_movements + full-table summary counts
+    mv_res = client.get("/api/ingredients/movements?movement_type=WASTE&limit=1").json()
+    assert mv_res["count"] == 1
+    assert mv_res["data"][0]["movementType"] == "WASTE"
+    assert mv_res["summary"]["totalMovements"] >= 10
+
+    # 2. Full-table SQL aggregate summary on GET /api/orders even when limit=1
+    ord_res = client.get("/api/orders?limit=1").json()
+    assert ord_res["count"] == 1
+    assert ord_res["summary"]["activeCount"] >= 5
+
+    # 3. Protected financial/analytics read endpoints enforce strict JWT RBAC
+    with TestClient(app) as anon:
+        for path in [
+            "/api/orders",
+            "/api/analytics/menu-matrix",
+            "/api/analytics/forecast",
+            "/api/ingredients/auto-po",
+            "/api/ingredients/movements",
+        ]:
+            assert anon.get(path).status_code == 401
+        assert anon.post("/api/analytics/simulate", json={"adjustments": []}).status_code == 401
+
+        c_token = anon.post(
+            "/api/auth/login", json={"role": "cashier", "pin": "2222"}
+        ).json()["accessToken"]
+        c_headers = {"Authorization": f"Bearer {c_token}"}
+        assert anon.get("/api/orders", headers=c_headers).status_code == 200
+        assert anon.get("/api/analytics/menu-matrix", headers=c_headers).status_code == 403
+        assert anon.get("/api/analytics/forecast", headers=c_headers).status_code == 403
+        assert anon.get("/api/ingredients/auto-po", headers=c_headers).status_code == 403
+        assert anon.get("/api/ingredients/movements", headers=c_headers).status_code == 403
+        assert (
+            anon.post(
+                "/api/analytics/simulate", json={"adjustments": []}, headers=c_headers
+            ).status_code
+            == 403
+        )
+
+        k_token = anon.post(
+            "/api/auth/login", json={"role": "kitchen", "pin": "3333"}
+        ).json()["accessToken"]
+        k_headers = {"Authorization": f"Bearer {k_token}"}
+        assert anon.get("/api/orders", headers=k_headers).status_code == 403
+        assert anon.get("/api/analytics/menu-matrix", headers=k_headers).status_code == 403

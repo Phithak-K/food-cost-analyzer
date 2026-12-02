@@ -60,6 +60,7 @@ export interface Ingredient {
   yieldPercent: number;
   currentStock: number;
   minStockAlert: number;
+  shelfLifeDays: number;
   supplier: string;
   isLowStock: boolean;
   isCriticalStock: boolean;
@@ -209,6 +210,8 @@ export interface CategoryBreakdown {
 export interface MenuMatrixAnalytics {
   averageUnitsSold: number;
   averageContributionMargin: number;
+  popularityBenchmark?: number;
+  weightedAverageMargin?: number;
   totalRevenue: number;
   totalFoodCost: number;
   totalGrossProfit: number;
@@ -236,6 +239,7 @@ export interface IngredientForecast {
   purchaseUnit: string;
   currentStock: number;
   shelfLifeDays: number;
+  orderHorizonDays?: number;
   dailyConsumption: number;
   daysRemaining: number;
   riskLevel: "CRITICAL" | "WARNING" | "SAFE";
@@ -244,6 +248,7 @@ export interface IngredientForecast {
   suggestedOrder7Days: number;
   suggestedOrderValue: number;
   projected7DayTrend: number[];
+  projected7DayLabels?: string[];
   message: string;
   actionRecommendation: string;
 }
@@ -334,6 +339,7 @@ export interface OrderRecord {
   totalProfit: number;
   foodCostPercentage: number;
   status: string;
+  kdsStatus?: KdsStatus;
   createdAt: string;
   items: OrderItemRecord[];
 }

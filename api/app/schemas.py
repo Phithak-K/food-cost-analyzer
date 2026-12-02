@@ -14,6 +14,7 @@ class IngredientCreate(BaseModel):
     yieldPercent: float = Field(default=100.0, gt=0, le=100)
     currentStock: float = Field(default=0.0, ge=0)
     minStockAlert: float = Field(default=5.0, ge=0)
+    shelfLifeDays: Optional[int] = Field(default=None, ge=1, le=730)
     supplier: str = Field(default="General Supplier", max_length=255)
 
 
@@ -26,6 +27,7 @@ class IngredientUpdate(BaseModel):
     yieldPercent: Optional[float] = Field(default=None, gt=0, le=100)
     currentStock: Optional[float] = Field(default=None, ge=0)
     minStockAlert: Optional[float] = Field(default=None, ge=0)
+    shelfLifeDays: Optional[int] = Field(default=None, ge=1, le=730)
     supplier: Optional[str] = None
 
 
@@ -54,6 +56,7 @@ class IngredientResponse(BaseModel):
     yieldPercent: float
     currentStock: float
     minStockAlert: float
+    shelfLifeDays: int
     supplier: str
     isLowStock: bool
     isCriticalStock: bool
@@ -181,6 +184,7 @@ class LoginRequest(BaseModel):
 
 class VoidOrderInput(BaseModel):
     reason: str = Field(default="ลูกค้าขอยกเลิกรายการ", max_length=255)
+    restoreStock: bool = Field(default=True)
 
 
 class ReceivePurchaseOrderItem(BaseModel):

@@ -2,9 +2,10 @@ from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_
+from sqlalchemy.orm import Session, joinedload
 
-from app.models import Ingredient, StockMovement
+from app.models import Ingredient, RecipeIngredient, StockMovement
 from app.schemas import (
     IngredientCreate,
     IngredientRestock,
@@ -14,7 +15,7 @@ from app.schemas import (
 )
 from app.services.calculator_service import CalculatorService
 from app.services.forecast_service import ForecastService
-from app.utils.unit_converter import UnitConverter
+from app.utils.unit_converter import IncompatibleUnitError, UnitConverter
 
 
 class IngredientNotFoundError(Exception):
@@ -25,8 +26,14 @@ class ExcessiveWasteError(Exception):
     pass
 
 
-def _dec2(value: float | Decimal) -> Decimal:
-    return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+class IngredientInUseError(Exception):
+    def __init__(self, message: str, recipe_names: list[str]):
+        super().__init__(message)
+        self.recipe_names = recipe_names
+
+
+def _dec3(value: float | Decimal) -> Decimal:
+    return Decimal(str(value)).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
 
 
 class IngredientsService:
@@ -37,10 +44,10 @@ class IngredientsService:
             "ingredientId": m.ingredient_id,
             "ingredientName": m.ingredient_name,
             "movementType": m.movement_type,
-            "quantityChange": round(float(m.quantity_change), 2),
+            "quantityChange": round(float(m.quantity_change), 3),
             "unit": m.unit,
-            "balanceBefore": round(float(m.balance_before), 2),
-            "balanceAfter": round(float(m.balance_after), 2),
+            "balanceBefore": round(float(m.balance_before), 3),
+            "balanceAfter": round(float(m.balance_after), 3),
             "referenceCode": m.reference_code,
             "actorRole": m.actor_role,
             "note": m.note,
@@ -91,44 +98,46 @@ class IngredientsService:
         search: str | None = None,
         limit: int = 150,
     ) -> dict[str, Any]:
-        all_rows = (
-            db.query(StockMovement)
-            .order_by(StockMovement.created_at.desc(), StockMovement.id.desc())
+        # 1. Compute full-table summary counts via SQL GROUP BY (not truncated by limit)
+        counts_by_type: dict[str, int] = {
+            row[0]: int(row[1])
+            for row in db.query(StockMovement.movement_type, func.count(StockMovement.id))
+            .group_by(StockMovement.movement_type)
+            .all()
+        }
+        total_all = sum(counts_by_type.values())
+        summary = {
+            "totalMovements": total_all,
+            "restockCount": counts_by_type.get("RESTOCK", 0),
+            "orderDeductCount": counts_by_type.get("ORDER_DEDUCT", 0),
+            "orderVoidCount": counts_by_type.get("ORDER_VOID", 0),
+            "wasteCount": counts_by_type.get("WASTE", 0),
+            "adjustmentCount": counts_by_type.get("ADJUSTMENT", 0)
+            + counts_by_type.get("INITIAL", 0),
+        }
+
+        # 2. Apply filters in SQL WHERE *before* LIMIT so older matching entries are always found
+        query = db.query(StockMovement)
+        if movement_type and movement_type.upper() != "ALL":
+            query = query.filter(StockMovement.movement_type == movement_type.upper())
+        if ingredient_id:
+            query = query.filter(StockMovement.ingredient_id == ingredient_id)
+        if search and search.strip():
+            pattern = f"%{search.strip()}%"
+            query = query.filter(
+                or_(
+                    StockMovement.ingredient_name.ilike(pattern),
+                    StockMovement.reference_code.ilike(pattern),
+                    StockMovement.note.ilike(pattern),
+                    StockMovement.actor_role.ilike(pattern),
+                )
+            )
+
+        rows = (
+            query.order_by(StockMovement.created_at.desc(), StockMovement.id.desc())
             .limit(max(1, min(limit, 500)))
             .all()
         )
-
-        summary = {
-            "totalMovements": len(all_rows),
-            "restockCount": sum(1 for r in all_rows if r.movement_type == "RESTOCK"),
-            "orderDeductCount": sum(
-                1 for r in all_rows if r.movement_type == "ORDER_DEDUCT"
-            ),
-            "orderVoidCount": sum(
-                1 for r in all_rows if r.movement_type == "ORDER_VOID"
-            ),
-            "wasteCount": sum(1 for r in all_rows if r.movement_type == "WASTE"),
-            "adjustmentCount": sum(
-                1 for r in all_rows if r.movement_type in ("ADJUSTMENT", "INITIAL")
-            ),
-        }
-
-        rows = all_rows
-        if movement_type and movement_type.upper() != "ALL":
-            target = movement_type.upper()
-            rows = [r for r in rows if r.movement_type == target]
-        if ingredient_id:
-            rows = [r for r in rows if r.ingredient_id == ingredient_id]
-        if search:
-            q = search.strip().lower()
-            rows = [
-                r
-                for r in rows
-                if q in r.ingredient_name.lower()
-                or q in r.reference_code.lower()
-                or q in r.note.lower()
-                or q in r.actor_role.lower()
-            ]
 
         return {
             "count": len(rows),
@@ -143,7 +152,12 @@ class IngredientsService:
         cost_per_base = UnitConverter.compute_cost_per_base_unit(
             payload.purchasePrice, payload.purchaseQuantity, payload.purchaseUnit
         )
-        initial_stock = _dec2(payload.currentStock)
+        initial_stock = _dec3(payload.currentStock)
+        resolved_shelf_life = (
+            int(payload.shelfLifeDays)
+            if payload.shelfLifeDays is not None
+            else ForecastService.get_estimated_shelf_life(payload.name, payload.category)
+        )
         ing = Ingredient(
             name=payload.name.strip(),
             category=payload.category.strip(),
@@ -153,7 +167,8 @@ class IngredientsService:
             cost_per_base_unit=Decimal(str(cost_per_base)),
             yield_percent=Decimal(str(payload.yieldPercent)),
             current_stock=initial_stock,
-            min_stock_alert=Decimal(str(payload.minStockAlert)),
+            min_stock_alert=_dec3(payload.minStockAlert),
+            shelf_life_days=resolved_shelf_life,
             supplier=payload.supplier.strip(),
         )
         if payload.id:
@@ -161,7 +176,7 @@ class IngredientsService:
         db.add(ing)
         db.flush()
 
-        if initial_stock > Decimal("0.00"):
+        if initial_stock > Decimal("0.000"):
             db.add(
                 StockMovement(
                     ingredient_id=ing.id,
@@ -169,7 +184,7 @@ class IngredientsService:
                     movement_type="INITIAL",
                     quantity_change=initial_stock,
                     unit=ing.purchase_unit,
-                    balance_before=Decimal("0.00"),
+                    balance_before=Decimal("0.000"),
                     balance_after=initial_stock,
                     reference_code="NEW-ITEM",
                     actor_role=actor_role,
@@ -190,7 +205,22 @@ class IngredientsService:
         actor_role: str = "Manager",
     ) -> dict[str, Any]:
         ing = cls._lock_ingredient_or_raise(db, ingredient_id)
-        old_stock = _dec2(ing.current_stock)
+        old_stock = _dec3(ing.current_stock)
+
+        if payload.purchaseUnit is not None:
+            new_unit = payload.purchaseUnit.strip()
+            linked_ris = (
+                db.query(RecipeIngredient)
+                .filter(RecipeIngredient.ingredient_id == ing.id)
+                .all()
+            )
+            for ri in linked_ris:
+                if not UnitConverter.are_units_compatible(ri.unit, new_unit):
+                    db.rollback()
+                    raise IncompatibleUnitError(
+                        f"ไม่สามารถเปลี่ยนหน่วยคลังเป็น '{new_unit}' ได้ เนื่องจากมีสูตรอาหารใช้หน่วย '{ri.unit}' ผูกอยู่"
+                    )
+            ing.purchase_unit = new_unit
 
         if payload.name is not None:
             ing.name = payload.name.strip()
@@ -200,14 +230,14 @@ class IngredientsService:
             ing.purchase_price = Decimal(str(payload.purchasePrice))
         if payload.purchaseQuantity is not None:
             ing.purchase_quantity = Decimal(str(payload.purchaseQuantity))
-        if payload.purchaseUnit is not None:
-            ing.purchase_unit = payload.purchaseUnit.strip()
         if payload.yieldPercent is not None:
             ing.yield_percent = Decimal(str(payload.yieldPercent))
         if payload.currentStock is not None:
-            ing.current_stock = _dec2(payload.currentStock)
+            ing.current_stock = _dec3(payload.currentStock)
         if payload.minStockAlert is not None:
-            ing.min_stock_alert = Decimal(str(payload.minStockAlert))
+            ing.min_stock_alert = _dec3(payload.minStockAlert)
+        if payload.shelfLifeDays is not None:
+            ing.shelf_life_days = int(payload.shelfLifeDays)
         if payload.supplier is not None:
             ing.supplier = payload.supplier.strip()
 
@@ -221,9 +251,9 @@ class IngredientsService:
             )
         )
 
-        new_stock = _dec2(ing.current_stock)
-        delta = _dec2(new_stock - old_stock)
-        if delta != Decimal("0.00"):
+        new_stock = _dec3(ing.current_stock)
+        delta = _dec3(new_stock - old_stock)
+        if delta != Decimal("0.000"):
             db.add(
                 StockMovement(
                     ingredient_id=ing.id,
@@ -253,9 +283,9 @@ class IngredientsService:
     ) -> dict[str, Any]:
         ing = cls._lock_ingredient_or_raise(db, ingredient_id)
 
-        balance_before = _dec2(ing.current_stock)
-        add_amount = _dec2(payload.amount)
-        new_stock = _dec2(balance_before + add_amount)
+        balance_before = _dec3(ing.current_stock)
+        add_amount = _dec3(payload.amount)
+        new_stock = _dec3(balance_before + add_amount)
         ing.current_stock = new_stock
 
         movement = StockMovement(
@@ -289,8 +319,8 @@ class IngredientsService:
     ) -> dict[str, Any]:
         ing = cls._lock_ingredient_or_raise(db, ingredient_id)
 
-        balance_before = _dec2(ing.current_stock)
-        waste_amount = _dec2(payload.amount)
+        balance_before = _dec3(ing.current_stock)
+        waste_amount = _dec3(payload.amount)
         if waste_amount > balance_before:
             db.rollback()
             raise ExcessiveWasteError(
@@ -298,7 +328,7 @@ class IngredientsService:
                 f"มากกว่าสต็อกคงเหลือ ({balance_before} {ing.purchase_unit})"
             )
 
-        new_stock = _dec2(balance_before - waste_amount)
+        new_stock = _dec3(balance_before - waste_amount)
         ing.current_stock = new_stock
 
         movement = StockMovement(
@@ -326,7 +356,8 @@ class IngredientsService:
     def generate_auto_purchase_orders(db: Session) -> dict[str, Any]:
         """
         Generates ready-to-issue Purchase Orders grouped by supplier using
-        NumPy AI Forecast suggested 7-day restock quantities and low-stock alerts.
+        NumPy AI Forecast perishable-safe restock quantities and low-stock alerts.
+        Never over-orders fresh perishables beyond what can be consumed within shelf life.
         """
         forecast = ForecastService.get_demand_and_waste_forecast(db)
         ingredients = db.query(Ingredient).order_by(Ingredient.name.asc()).all()
@@ -339,12 +370,25 @@ class IngredientsService:
                 continue
             serialized = CalculatorService.serialize_ingredient(ing)
             suggested_qty = float(item.get("suggestedOrder7Days") or 0.0)
-            min_replenish = max(
-                0.0, float(ing.min_stock_alert) * 2.0 - float(ing.current_stock)
+            shelf_life = int(item.get("shelfLifeDays") or ing.shelf_life_days or 7)
+            daily_consumption = float(item.get("dailyConsumption") or 0.0)
+            curr_stock = float(ing.current_stock)
+
+            min_replenish = max(0.0, float(ing.min_stock_alert) * 2.0 - curr_stock)
+            # Perishable-safe cap: never top up fresh items beyond usable stock during shelf life
+            if shelf_life <= 14 and daily_consumption > 0:
+                max_safe_addition = max(0.0, daily_consumption * shelf_life - curr_stock)
+                min_replenish = min(min_replenish, max_safe_addition)
+
+            order_qty = (
+                max(suggested_qty, min_replenish)
+                if (
+                    suggested_qty > 0
+                    or serialized["isLowStock"]
+                    or serialized["isCriticalStock"]
+                )
+                else 0.0
             )
-            order_qty = max(suggested_qty, min_replenish) if (
-                suggested_qty > 0 or serialized["isLowStock"] or serialized["isCriticalStock"]
-            ) else 0.0
 
             if order_qty <= 0:
                 continue
@@ -363,8 +407,8 @@ class IngredientsService:
                     "ingredientName": ing.name,
                     "category": ing.category,
                     "unit": ing.purchase_unit,
-                    "currentStock": round(float(ing.current_stock), 2),
-                    "minStockAlert": round(float(ing.min_stock_alert), 2),
+                    "currentStock": round(curr_stock, 3),
+                    "minStockAlert": round(float(ing.min_stock_alert), 3),
                     "suggestedQty": order_qty,
                     "unitPrice": round(unit_price, 2),
                     "estimatedCost": est_cost,
@@ -419,9 +463,9 @@ class IngredientsService:
         # Combine duplicate ingredient IDs if any
         qty_by_id: dict[str, Decimal] = {}
         for item in payload.items:
-            amt = _dec2(item.amount)
-            qty_by_id[item.ingredientId] = _dec2(
-                qty_by_id.get(item.ingredientId, Decimal("0.00")) + amt
+            amt = _dec3(item.amount)
+            qty_by_id[item.ingredientId] = _dec3(
+                qty_by_id.get(item.ingredientId, Decimal("0.000")) + amt
             )
 
         sorted_ids = sorted(qty_by_id.keys())
@@ -450,8 +494,8 @@ class IngredientsService:
             for ing_id in sorted_ids:
                 ing = ing_map[ing_id]
                 add_amt = qty_by_id[ing_id]
-                balance_before = _dec2(ing.current_stock)
-                balance_after = _dec2(balance_before + add_amt)
+                balance_before = _dec3(ing.current_stock)
+                balance_after = _dec3(balance_before + add_amt)
                 ing.current_stock = balance_after
                 mv = StockMovement(
                     ingredient_id=ing.id,
@@ -491,5 +535,21 @@ class IngredientsService:
         ing = db.query(Ingredient).filter(Ingredient.id == ingredient_id).first()
         if not ing:
             raise IngredientNotFoundError("Ingredient not found")
+        linked = (
+            db.query(RecipeIngredient)
+            .options(joinedload(RecipeIngredient.recipe))
+            .filter(RecipeIngredient.ingredient_id == ingredient_id)
+            .all()
+        )
+        if linked:
+            recipe_names = sorted(
+                {ri.recipe.name for ri in linked if ri.recipe is not None}
+            )
+            preview = ", ".join(recipe_names[:3])
+            more = f" และอีก {len(recipe_names) - 3} เมนู" if len(recipe_names) > 3 else ""
+            raise IngredientInUseError(
+                f"ไม่สามารถลบวัตถุดิบ '{ing.name}' ได้ เนื่องจากถูกใช้งานอยู่ในสูตรอาหาร {len(recipe_names)} เมนู ({preview}{more})",
+                recipe_names,
+            )
         db.delete(ing)
         db.commit()

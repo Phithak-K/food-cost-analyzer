@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -40,14 +40,14 @@ const QUADRANT_COLORS: Record<MenuMatrixItem["quadrant"], string> = {
 };
 
 export default function DashboardPage() {
-  const { showToast } = useApp();
+  const { authVerified, role, stockSyncVersion, showToast } = useApp();
   const [matrix, setMatrix] = useState<MenuMatrixAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedQuadrant, setSelectedQuadrant] = useState<
     "ALL" | MenuMatrixItem["quadrant"]
   >("ALL");
 
-  const loadMatrix = async () => {
+  const loadMatrix = useCallback(async () => {
     setLoading(true);
     try {
       const data = await api.getMenuMatrix();
@@ -57,11 +57,12 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
+    if (!authVerified || role !== "manager") return;
     void loadMatrix();
-  }, []);
+  }, [authVerified, role, loadMatrix, stockSyncVersion]);
 
   const exportCsv = () => {
     if (!matrix) return;
@@ -223,7 +224,7 @@ export default function DashboardPage() {
                   Kasavana & Smith Menu Matrix (Scatter Plot)
                 </h2>
                 <p className="text-xs text-slate-400">
-                  แกนนอน: ยอดขาย/เดือน (เฉลี่ย {matrix?.averageUnitsSold ?? 0}) • แกนตั้ง: กำไรต่อจาน (เฉลี่ย {matrix ? formatCurrency(matrix.averageContributionMargin) : "—"})
+                  แกนนอน: ยอดขาย/เดือน (เกณฑ์ 70% Rule: {matrix?.averageUnitsSold ?? 0} จาน) • แกนตั้ง: กำไร/จาน (Weighted Avg CM: {matrix ? formatCurrency(matrix.averageContributionMargin) : "—"})
                 </p>
               </div>
               <div className="flex items-center gap-3 text-[11px] font-semibold">

@@ -94,9 +94,9 @@ export default function RecipesPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filtered.map((recipe) => {
             const fcColor =
-              recipe.foodCostPercentage <= 30
+              !recipe.isOverTarget
                 ? "text-emerald-400 bg-emerald-500/15 border-emerald-500/35"
-                : recipe.foodCostPercentage <= 35
+                : recipe.foodCostPercentage <= recipe.targetCostPercent + 5
                 ? "text-amber-400 bg-amber-500/15 border-amber-500/35"
                 : "text-rose-400 bg-rose-500/15 border-rose-500/35";
 

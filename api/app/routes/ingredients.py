@@ -12,10 +12,12 @@ from app.schemas import (
 )
 from app.services.ingredients_service import (
     ExcessiveWasteError,
+    IngredientInUseError,
     IngredientNotFoundError,
     IngredientsService,
 )
 from app.services.websocket_manager import ws_manager
+from app.utils.unit_converter import IncompatibleUnitError
 
 router = APIRouter(prefix="/api/ingredients", tags=["Ingredients & Inventory"])
 
@@ -37,6 +39,7 @@ def list_stock_movements(
     search: str | None = None,
     limit: int = 150,
     db: Session = Depends(get_db),
+    _user: AuthUser = Depends(require_roles("manager")),
 ):
     result = IngredientsService.list_stock_movements(
         db,
@@ -49,7 +52,10 @@ def list_stock_movements(
 
 
 @router.get("/auto-po")
-def get_auto_purchase_orders(db: Session = Depends(get_db)):
+def get_auto_purchase_orders(
+    db: Session = Depends(get_db),
+    _user: AuthUser = Depends(require_roles("manager")),
+):
     data = IngredientsService.generate_auto_purchase_orders(db)
     return {"success": True, "data": data}
 
@@ -113,6 +119,10 @@ async def update_ingredient(
         )
     except IngredientNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except IncompatibleUnitError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
 
     await ws_manager.broadcast(
         "STOCK_UPDATED",
@@ -207,6 +217,10 @@ async def delete_ingredient(
         IngredientsService.delete_ingredient(db, ingredient_id)
     except IngredientNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except IngredientInUseError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from exc
 
     await ws_manager.broadcast(
         "STOCK_UPDATED",

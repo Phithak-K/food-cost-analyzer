@@ -10,6 +10,7 @@ from app.models import Ingredient, OrderItem, Recipe, RecipeIngredient, SalesLog
 from app.schemas import RecipeCreate, RecipeIngredientInput, RecipeUpdate
 from app.services.calculator_service import CalculatorService
 from app.services.websocket_manager import ws_manager
+from app.utils.unit_converter import UnitConverter
 
 router = APIRouter(prefix="/api/recipes", tags=["Recipes & Live Costing"])
 
@@ -17,23 +18,55 @@ router = APIRouter(prefix="/api/recipes", tags=["Recipes & Live Costing"])
 def _attach_recipe_ingredients(
     db: Session, recipe_id: str, items: list[RecipeIngredientInput]
 ) -> None:
-    """Validates and links unique recipe ingredient rows (shared by create & update)."""
-    seen_ings: set[str] = set()
+    """
+    Validates unit compatibility and links recipe ingredient rows.
+    If the same ingredient appears multiple times in the payload, merges their
+    quantities (converting compatible units) instead of silently dropping duplicates.
+    """
+    merged: dict[str, tuple[Ingredient, float, str]] = {}
+    order_ids: list[str] = []
+
     for item in items:
-        if item.ingredientId in seen_ings:
-            continue
-        ing = db.query(Ingredient).filter(Ingredient.id == item.ingredientId).first()
+        ing = (
+            merged[item.ingredientId][0]
+            if item.ingredientId in merged
+            else db.query(Ingredient).filter(Ingredient.id == item.ingredientId).first()
+        )
         if not ing:
             raise HTTPException(
                 status_code=400, detail=f"Ingredient not found: {item.ingredientId}"
             )
-        seen_ings.add(item.ingredientId)
+        clean_unit = item.unit.strip()
+        if not UnitConverter.are_units_compatible(clean_unit, ing.purchase_unit):
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"หน่วยวัตถุดิบ '{ing.name}' ไม่ตรงประเภทกัน: "
+                    f"สูตรใช้ '{clean_unit}' แต่คลังเก็บเป็น '{ing.purchase_unit}'"
+                ),
+            )
+        if item.ingredientId in merged:
+            existing_ing, existing_qty, existing_unit = merged[item.ingredientId]
+            added_in_existing_unit = UnitConverter.convert(
+                float(item.quantityUsed), clean_unit, existing_unit
+            )
+            merged[item.ingredientId] = (
+                existing_ing,
+                existing_qty + added_in_existing_unit,
+                existing_unit,
+            )
+        else:
+            merged[item.ingredientId] = (ing, float(item.quantityUsed), clean_unit)
+            order_ids.append(item.ingredientId)
+
+    for ing_id in order_ids:
+        _ing, total_qty, unit = merged[ing_id]
         db.add(
             RecipeIngredient(
                 recipe_id=recipe_id,
-                ingredient_id=item.ingredientId,
-                quantity_used=Decimal(str(item.quantityUsed)),
-                unit=item.unit.strip(),
+                ingredient_id=ing_id,
+                quantity_used=Decimal(str(round(total_qty, 3))),
+                unit=unit,
             )
         )
 
@@ -126,7 +159,16 @@ async def update_recipe(
     if payload.targetCostPercent is not None:
         recipe.target_cost_percent = Decimal(str(payload.targetCostPercent))
     if payload.unitsSoldMonthly is not None:
+        old_units = int(recipe.units_sold_monthly)
         recipe.units_sold_monthly = payload.unitsSoldMonthly
+        if payload.unitsSoldMonthly != old_units:
+            db.add(
+                SalesLog(
+                    recipe_id=recipe.id,
+                    quantity_sold=payload.unitsSoldMonthly,
+                    period=datetime.now(timezone.utc),
+                )
+            )
 
     if payload.items is not None:
         db.query(RecipeIngredient).filter(

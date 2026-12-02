@@ -20,6 +20,7 @@ import {
   calculateLineCostClient,
   formatCurrency,
   formatPercent,
+  getCompatibleUnitsClient,
 } from "@/lib/formatters";
 
 interface IngredientRow {
@@ -52,6 +53,7 @@ function RecipeBuilderInner() {
   const [name, setName] = useState("");
   const [category, setCategory] = useState("Main Course");
   const [sellingPrice, setSellingPrice] = useState("350");
+  const [targetCostPercent, setTargetCostPercent] = useState("30");
   const [unitsSold, setUnitsSold] = useState("150");
   const [rows, setRows] = useState<IngredientRow[]>([
     { key: "row_1", ingredientId: "", quantity: "100", unit: "g" },
@@ -66,6 +68,7 @@ function RecipeBuilderInner() {
       setName(existing.name);
       setCategory(existing.category);
       setSellingPrice(String(existing.sellingPrice));
+      setTargetCostPercent(String(existing.targetCostPercent ?? 30));
       setUnitsSold(String(existing.unitsSoldMonthly));
       setRows(
         existing.items.map((it, i) => ({
@@ -101,14 +104,16 @@ function RecipeBuilderInner() {
 
   const totalCost = computedRows.reduce((s, r) => s + r.cost, 0);
   const priceNum = parseFloat(sellingPrice) || 0;
+  const targetPctNum = Math.min(80, Math.max(5, parseFloat(targetCostPercent) || 30));
   const volumeNum = parseInt(unitsSold, 10) || 0;
   const foodCostPct = priceNum > 0 ? (totalCost / priceNum) * 100 : 0;
   const margin = priceNum - totalCost;
   const monthlyProfit = margin * volumeNum;
-  const suggestedPrice = totalCost > 0 ? Math.ceil(totalCost / 0.3 / 5) * 5 : 0;
+  const suggestedPrice =
+    totalCost > 0 ? Math.ceil(totalCost / (targetPctNum / 100) / 5) * 5 : 0;
 
-  const isHealthy = foodCostPct <= 30;
-  const isCaution = foodCostPct > 30 && foodCostPct <= 35;
+  const isHealthy = foodCostPct <= targetPctNum;
+  const isCaution = foodCostPct > targetPctNum && foodCostPct <= targetPctNum + 5;
 
   const addRow = () => {
     setRows((prev) => [
@@ -159,7 +164,7 @@ function RecipeBuilderInner() {
         name: name.trim(),
         category,
         sellingPrice: priceNum,
-        targetCostPercent: 30,
+        targetCostPercent: targetPctNum,
         unitsSoldMonthly: volumeNum,
         items: validItems,
       };
@@ -259,9 +264,24 @@ function RecipeBuilderInner() {
                 />
               </div>
 
-              <div className="md:col-span-2">
+              <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  ยอดขายคาดการณ์ต่อเดือน (จาน/เดือน — สำหรับคำนวณ Menu Matrix)
+                  เป้าหมาย Food Cost % (Target)
+                </label>
+                <input
+                  type="number"
+                  min={5}
+                  max={80}
+                  step="0.5"
+                  value={targetCostPercent}
+                  onChange={(e) => setTargetCostPercent(e.target.value)}
+                  className="input-dark"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  ยอดขายคาดการณ์ต่อเดือน (จาน/เดือน)
                 </label>
                 <input
                   type="number"
@@ -355,7 +375,10 @@ function RecipeBuilderInner() {
                       }
                       className="input-dark py-2 text-xs"
                     >
-                      {UNITS.map((u) => (
+                      {(row.ing
+                        ? getCompatibleUnitsClient(row.ing.purchaseUnit)
+                        : UNITS
+                      ).map((u) => (
                         <option key={u} value={u} className="bg-slate-900">
                           {u}
                         </option>
@@ -434,10 +457,10 @@ function RecipeBuilderInner() {
             }`}
           >
             {isHealthy
-              ? "ต้นทุนอยู่ในเกณฑ์ดีเยี่ยม (≤ 30%) อัตรากำไรขั้นต้นปลอดภัยสูง"
+              ? `ต้นทุนอยู่ในเกณฑ์เป้าหมาย (≤ ${targetPctNum}%) อัตรากำไรขั้นต้นปลอดภัยสูง`
               : isCaution
-              ? "ต้นทุนเริ่มแตะกรอบเฝ้าระวัง (30–35%) ควรควบคุมสเปกการตักในครัวอย่างเคร่งครัด"
-              : "ต้นทุนพุ่งสูงเกินเกณฑ์มาตรฐาน (> 35%)! แนะนำปรับราคาขายตามราคาแนะนำด้านล่าง หรือลดสัดส่วนวัตถุดิบ"}
+              ? `ต้นทุนเริ่มเกินเป้าหมายเล็กน้อย (${targetPctNum}–${targetPctNum + 5}%) ควรควบคุมสเปกการตักในครัวอย่างเคร่งครัด`
+              : `ต้นทุนพุ่งสูงเกินเกณฑ์มาตรฐาน (> ${targetPctNum + 5}%)! แนะนำปรับราคาขายตามราคาแนะนำด้านล่าง หรือลดสัดส่วนวัตถุดิบ`}
           </p>
 
           {/* Animated Gradient Food Cost Progress Bar */}
@@ -470,8 +493,8 @@ function RecipeBuilderInner() {
             </div>
             <div className="mt-1 flex justify-between text-[10px] text-slate-500">
               <span>0%</span>
-              <span>เป้าหมาย 30%</span>
-              <span>เตือน 35%</span>
+              <span>เป้าหมาย {targetPctNum}%</span>
+              <span>เตือน {targetPctNum + 5}%</span>
               <span>100%</span>
             </div>
           </div>
@@ -512,7 +535,7 @@ function RecipeBuilderInner() {
             <div className="rounded-xl bg-sky-500/10 border border-sky-500/30 p-4 flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-bold text-sky-300">
-                  ราคาขายแนะนำ (เพื่อให้ได้ Food Cost ≤ 30%)
+                  ราคาขายแนะนำ (เพื่อให้ได้ Food Cost ≤ {targetPctNum}%)
                 </p>
                 <p className="text-xl font-black text-white mt-0.5">
                   {formatCurrency(suggestedPrice)}

@@ -63,8 +63,11 @@ export default function IngredientsPage() {
       await api.deleteIngredient(ing.id);
       await refreshCatalog();
       showToast(`ลบ "${ing.name}" ออกจากคลังแล้ว`, "info");
-    } catch {
-      showToast("ไม่สามารถลบวัตถุดิบนี้ได้", "danger");
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "ไม่สามารถลบวัตถุดิบนี้ได้",
+        "danger"
+      );
     }
   };
 

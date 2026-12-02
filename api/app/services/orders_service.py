@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
+import uuid
 
 from sqlalchemy.orm import Session, joinedload
 
@@ -26,6 +27,10 @@ class OrderAlreadyVoidedError(Exception):
 
 def _dec2(value: float | Decimal) -> Decimal:
     return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _dec3(value: float | Decimal) -> Decimal:
+    return Decimal(str(value)).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
 
 
 class OrdersService:
@@ -180,8 +185,11 @@ class OrdersService:
                 single_recipe_cost += Decimal(str(item_cost))
 
                 total_qty_used = float(ri.quantity_used) * int(item.quantity)
-                qty_in_stock_unit = UnitConverter.convert(
-                    total_qty_used, ri.unit, ing.purchase_unit
+                qty_in_stock_unit = UnitConverter.calculate_raw_stock_required(
+                    total_qty_used,
+                    ri.unit,
+                    ing.purchase_unit,
+                    float(ing.yield_percent),
                 )
 
                 if ing.id in ingredient_consumption:
@@ -232,8 +240,8 @@ class OrdersService:
                     {
                         "ingredientId": entry["id"],
                         "name": entry["name"],
-                        "availableStock": round(entry["currentStock"], 2),
-                        "requiredStock": round(entry["requiredStock"], 2),
+                        "availableStock": round(entry["currentStock"], 3),
+                        "requiredStock": round(entry["requiredStock"], 3),
                         "unit": entry["purchaseUnit"],
                     }
                 )
@@ -257,16 +265,16 @@ class OrdersService:
         table_number: str,
         actor_role: str = "Cashier (POS)",
     ) -> None:
-        """Atomically deducts locked stock using Decimal math and writes audit rows."""
+        """Atomically deducts locked stock using 3-decimal Decimal math (gram/ml precision) and writes audit rows."""
         for entry in ingredient_consumption.values():
             ing: Ingredient = entry["ingredient"]
-            balance_before = _dec2(ing.current_stock)
-            req_dec = _dec2(entry["requiredStock"])
-            remaining_dec = _dec2(balance_before - req_dec)
-            if remaining_dec < Decimal("0.00") and abs(remaining_dec) <= Decimal("0.01"):
-                remaining_dec = Decimal("0.00")
+            balance_before = _dec3(ing.current_stock)
+            req_dec = _dec3(entry["requiredStock"])
+            remaining_dec = _dec3(balance_before - req_dec)
+            if remaining_dec < Decimal("0.000") and abs(remaining_dec) <= Decimal("0.001"):
+                remaining_dec = Decimal("0.000")
             ing.current_stock = remaining_dec
-            actual_delta = _dec2(remaining_dec - balance_before)
+            actual_delta = _dec3(remaining_dec - balance_before)
             db.add(
                 StockMovement(
                     ingredient_id=ing.id,
@@ -278,7 +286,7 @@ class OrdersService:
                     balance_after=remaining_dec,
                     reference_code=f"#{order_number}",
                     actor_role=actor_role,
-                    note=f"ตัดสต็อกอัตโนมัติตามสูตร BOM ({table_number})",
+                    note=f"ตัดสต็อกอัตโนมัติตามสูตร BOM + Yield ({table_number})",
                 )
             )
 
@@ -346,10 +354,19 @@ class OrdersService:
         cls._validate_stock_sufficiency(db, ingredient_consumption)
 
         try:
-            order_number = (
-                payload.orderNumber
-                or f"ORD-{str(int(datetime.now(timezone.utc).timestamp() * 1000))[-5:]}"
-            )
+            now_utc = datetime.now(timezone.utc)
+            if payload.orderNumber and payload.orderNumber.strip():
+                order_number = payload.orderNumber.strip()
+            else:
+                date_tag = now_utc.strftime("%y%m%d")
+                order_number = f"ORD-{date_tag}-{uuid.uuid4().hex[:5].upper()}"
+                while (
+                    db.query(Order.id)
+                    .filter(Order.order_number == order_number)
+                    .first()
+                    is not None
+                ):
+                    order_number = f"ORD-{date_tag}-{uuid.uuid4().hex[:5].upper()}"
             table_number = (
                 "รับกลับบ้าน (Takeaway)"
                 if "กลับบ้าน" in payload.orderType
@@ -393,11 +410,14 @@ class OrdersService:
         order_id: str,
         reason: str = "ลูกค้าขอยกเลิกรายการ",
         actor_role: str = "Manager",
+        restore_stock: bool = True,
     ) -> dict[str, Any]:
         """
         Compensating ACID Transaction:
-        Locks the Order row and all BOM Ingredient rows in deterministic ASC order,
-        marks the order CANCELLED, restores stock atomically, and logs ORDER_VOID entries.
+        Locks the Order row and all target Ingredient rows in deterministic ASC order,
+        marks the order CANCELLED, updates Recipe.units_sold_monthly + SalesLog, and
+        (when restore_stock=True) restores the EXACT historical quantities from
+        stock_movements (ORDER_DEDUCT) so post-order BOM edits cannot distort refunds.
         """
         order = (
             db.query(Order)
@@ -431,53 +451,94 @@ class OrdersService:
         )
         recipe_map = {r.id: r for r in recipes}
 
-        sorted_ing_ids = sorted(
-            {
-                ri.ingredient_id
-                for oi in order_items
-                if oi.recipe_id in recipe_map
-                for ri in recipe_map[oi.recipe_id].ingredients
-            }
-        )
+        restore_dec_map: dict[str, Decimal] = {}
         locked_ing_map: dict[str, Ingredient] = {}
-        if sorted_ing_ids:
-            locked_ings = (
-                db.query(Ingredient)
-                .filter(Ingredient.id.in_(sorted_ing_ids))
-                .order_by(Ingredient.id.asc())
-                .with_for_update()
-                .populate_existing()
+
+        if restore_stock:
+            # Prefer exact historical ORDER_DEDUCT ledger rows for this order (immune to BOM edits!)
+            historical_deducts = (
+                db.query(StockMovement)
+                .filter(
+                    StockMovement.movement_type == "ORDER_DEDUCT",
+                    StockMovement.reference_code == f"#{order.order_number}",
+                    StockMovement.ingredient_id.isnot(None),
+                )
                 .all()
             )
-            locked_ing_map = {ing.id: ing for ing in locked_ings}
-
-        # Aggregate BOM quantities to restore
-        restore_map: dict[str, float] = {}
-        for oi in order_items:
-            rec = recipe_map.get(oi.recipe_id)
-            if not rec:
-                continue
-            for ri in rec.ingredients:
-                ing = locked_ing_map.get(ri.ingredient_id)
-                if not ing:
-                    continue
-                qty_in_stock_unit = UnitConverter.convert(
-                    float(ri.quantity_used) * int(oi.quantity),
-                    ri.unit,
-                    ing.purchase_unit,
+            if historical_deducts:
+                for mv in historical_deducts:
+                    if not mv.ingredient_id:
+                        continue
+                    deducted = _dec3(abs(Decimal(str(mv.quantity_change))))
+                    if deducted > Decimal("0.000"):
+                        restore_dec_map[mv.ingredient_id] = _dec3(
+                            restore_dec_map.get(mv.ingredient_id, Decimal("0.000"))
+                            + deducted
+                        )
+                sorted_ing_ids = sorted(restore_dec_map.keys())
+                if sorted_ing_ids:
+                    locked_ings = (
+                        db.query(Ingredient)
+                        .filter(Ingredient.id.in_(sorted_ing_ids))
+                        .order_by(Ingredient.id.asc())
+                        .with_for_update()
+                        .populate_existing()
+                        .all()
+                    )
+                    locked_ing_map = {ing.id: ing for ing in locked_ings}
+            else:
+                # Fallback for legacy seeded orders without ORDER_DEDUCT ledger rows
+                sorted_ing_ids = sorted(
+                    {
+                        ri.ingredient_id
+                        for oi in order_items
+                        if oi.recipe_id in recipe_map
+                        for ri in recipe_map[oi.recipe_id].ingredients
+                    }
                 )
-                restore_map[ing.id] = restore_map.get(ing.id, 0.0) + qty_in_stock_unit
+                if sorted_ing_ids:
+                    locked_ings = (
+                        db.query(Ingredient)
+                        .filter(Ingredient.id.in_(sorted_ing_ids))
+                        .order_by(Ingredient.id.asc())
+                        .with_for_update()
+                        .populate_existing()
+                        .all()
+                    )
+                    locked_ing_map = {ing.id: ing for ing in locked_ings}
+                bom_totals: dict[str, float] = {}
+                for oi in order_items:
+                    rec = recipe_map.get(oi.recipe_id)
+                    if not rec:
+                        continue
+                    for ri in rec.ingredients:
+                        ing = locked_ing_map.get(ri.ingredient_id)
+                        if not ing:
+                            continue
+                        qty_in_stock_unit = UnitConverter.calculate_raw_stock_required(
+                            float(ri.quantity_used) * int(oi.quantity),
+                            ri.unit,
+                            ing.purchase_unit,
+                            float(ing.yield_percent),
+                        )
+                        bom_totals[ing.id] = bom_totals.get(ing.id, 0.0) + qty_in_stock_unit
+                for ing_id, amt in bom_totals.items():
+                    dec_amt = _dec3(amt)
+                    if dec_amt > Decimal("0.000"):
+                        restore_dec_map[ing_id] = dec_amt
 
         restored_summary: list[dict[str, Any]] = []
         clean_reason = reason.strip() or "ลูกค้าขอยกเลิกรายการ"
         try:
-            for ing_id in sorted(restore_map.keys()):
-                ing = locked_ing_map[ing_id]
-                restore_dec = _dec2(restore_map[ing_id])
-                if restore_dec <= Decimal("0.00"):
+            for ing_id in sorted(restore_dec_map.keys()):
+                ing = locked_ing_map.get(ing_id)
+                if not ing:
                     continue
-                balance_before = _dec2(ing.current_stock)
-                balance_after = _dec2(balance_before + restore_dec)
+                restore_dec = restore_dec_map[ing_id]
+                if restore_dec <= Decimal("0.000"):
+                    continue
+                balance_before = _dec3(ing.current_stock)
+                balance_after = _dec3(balance_before + restore_dec)
                 ing.current_stock = balance_after
                 db.add(
                     StockMovement(
@@ -503,11 +564,19 @@ class OrdersService:
                     }
                 )
 
+            now_utc = datetime.now(timezone.utc)
             for oi in order_items:
                 rec = recipe_map.get(oi.recipe_id)
                 if rec:
                     rec.units_sold_monthly = max(
                         0, int(rec.units_sold_monthly) - int(oi.quantity)
+                    )
+                    db.add(
+                        SalesLog(
+                            recipe_id=rec.id,
+                            quantity_sold=int(rec.units_sold_monthly),
+                            period=now_utc,
+                        )
                     )
 
             order.status = "CANCELLED"
@@ -527,6 +596,7 @@ class OrdersService:
         return {
             "order": cls.serialize_order(refreshed or order),
             "restoredItems": restored_summary,
+            "stockRestored": restore_stock,
             "kdsTicketId": f"kds_{order.id[:8]}",
             "orderNumber": order.order_number,
         }

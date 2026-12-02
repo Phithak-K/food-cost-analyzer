@@ -10,6 +10,7 @@ from app.config import settings
 from app.database import SessionLocal, active_database_driver, engine, init_db
 from app.routes import analytics, auth, ingredients, orders, recipes
 from app.seed import (
+    migrate_legacy_data_fixes,
     seed_database_if_empty,
     seed_expanded_menu_v2_if_missing,
     seed_stock_movements_if_empty,
@@ -26,6 +27,7 @@ async def lifespan(_app: FastAPI):
         seed_database_if_empty(db)
         seed_stock_movements_if_empty(db)
         seed_expanded_menu_v2_if_missing(db)
+        migrate_legacy_data_fixes(db)
         # Hydrate real-time KDS WebSocket hub from persisted database orders
         ws_manager.hydrate_from_tickets(OrdersService.list_kds_tickets(db))
     finally:

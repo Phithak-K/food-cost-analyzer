@@ -92,9 +92,6 @@ class SimulationService:
         for r in recipes:
             selling_price = float(r.selling_price)
             units_sold = int(r.units_sold_monthly)
-            if r.sales_logs:
-                latest = max(r.sales_logs, key=lambda s: s.period)
-                units_sold = max(units_sold, int(latest.quantity_sold))
 
             old_cost = 0.0
             new_cost = 0.0

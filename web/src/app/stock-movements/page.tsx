@@ -21,7 +21,7 @@ import { AppShell } from "@/components/AppShell";
 import { LogWasteModal } from "@/components/LogWasteModal";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
-import { formatNumber, formatThaiDateTime } from "@/lib/formatters";
+import { formatNumber, formatStockQty, formatThaiDateTime } from "@/lib/formatters";
 import type {
   StockMovement,
   StockMovementSummary,
@@ -121,7 +121,7 @@ function exportMovementsToCsv(rows: StockMovement[]): void {
 }
 
 export default function StockMovementsPage() {
-  const { ingredients, stockSyncVersion, refreshCatalog, showToast } = useApp();
+  const { authVerified, role, ingredients, stockSyncVersion, refreshCatalog, showToast } = useApp();
 
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [summary, setSummary] = useState<StockMovementSummary>({
@@ -159,8 +159,9 @@ export default function StockMovementsPage() {
   }, [typeFilter, ingredientFilter, showToast]);
 
   useEffect(() => {
+    if (!authVerified || role !== "manager") return;
     void loadMovements();
-  }, [loadMovements, stockSyncVersion]);
+  }, [authVerified, role, loadMovements, stockSyncVersion]);
 
   const filteredMovements = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -447,15 +448,15 @@ export default function StockMovementsPage() {
                           }`}
                         >
                           {isPositive ? "+" : ""}
-                          {formatNumber(m.quantityChange, 2)} {m.unit}
+                          {formatStockQty(m.quantityChange)} {m.unit}
                         </td>
                         <td className="px-4 py-3.5 text-right whitespace-nowrap tabular-nums">
                           <span className="text-slate-400">
-                            {formatNumber(m.balanceBefore, 2)}
+                            {formatStockQty(m.balanceBefore)}
                           </span>
                           <ArrowRight className="inline h-3 w-3 mx-1.5 text-slate-500" />
                           <span className="font-bold text-white">
-                            {formatNumber(m.balanceAfter, 2)} {m.unit}
+                            {formatStockQty(m.balanceAfter)} {m.unit}
                           </span>
                         </td>
                         <td className="px-4 py-3.5 whitespace-nowrap">

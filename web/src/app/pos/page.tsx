@@ -18,12 +18,16 @@ import { AppShell } from "@/components/AppShell";
 import { InsufficientStockModal } from "@/components/InsufficientStockModal";
 import { useApp } from "@/context/AppContext";
 import { api, InsufficientStockApiError } from "@/lib/api";
-import { formatCurrency, toBaseUnitClient } from "@/lib/formatters";
+import {
+  calculateRawStockRequiredClient,
+  formatCurrency,
+} from "@/lib/formatters";
 import type { InsufficientIngredientDetail, Recipe } from "@/types";
 
 interface CartItem {
   recipe: Recipe;
   quantity: number;
+  note: string;
 }
 
 const TABLES = [
@@ -69,22 +73,65 @@ export default function QuickPosPage() {
   const getCartQty = (recipeId: string) =>
     cart.find((c) => c.recipe.id === recipeId)?.quantity ?? 0;
 
-  const buildClientShortage = (recipe: Recipe, desiredQty: number): InsufficientIngredientDetail[] => {
+  // Aggregate raw stock already reserved across ALL recipes currently in the cart
+  const cartIngredientUsage = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of cart) {
+      for (const item of c.recipe.items) {
+        const rawUsed = calculateRawStockRequiredClient(
+          item.quantityUsed * c.quantity,
+          item.unit,
+          item.purchaseUnit,
+          item.yieldPercent
+        );
+        map.set(item.ingredientId, (map.get(item.ingredientId) ?? 0) + rawUsed);
+      }
+    }
+    return map;
+  }, [cart]);
+
+  // Compute remaining cookable portions after subtracting shared ingredients already in cart
+  const getRemainingPortions = (recipe: Recipe): number => {
+    if (!recipe.items.length) return 0;
+    let maxMore = 999999;
+    for (const item of recipe.items) {
+      const reserved = cartIngredientUsage.get(item.ingredientId) ?? 0;
+      const availableLeft = Math.max(0, item.currentStock - reserved);
+      const rawPerDish = calculateRawStockRequiredClient(
+        item.quantityUsed,
+        item.unit,
+        item.purchaseUnit,
+        item.yieldPercent
+      );
+      if (rawPerDish <= 0) continue;
+      const portions = Math.floor((availableLeft + 1e-9) / rawPerDish);
+      if (portions < maxMore) maxMore = portions;
+    }
+    return maxMore === 999999 ? 0 : Math.max(0, maxMore);
+  };
+
+  const buildClientShortage = (recipe: Recipe): InsufficientIngredientDetail[] => {
     const list: InsufficientIngredientDetail[] = [];
     for (const item of recipe.items) {
-      const totalBase = toBaseUnitClient(item.quantityUsed * desiredQty, item.unit);
-      const basePerStock = toBaseUnitClient(1, item.purchaseUnit);
-      const required = basePerStock > 0 ? totalBase / basePerStock : 0;
-      if (item.currentStock + 1e-9 < required) {
+      const reservedInCart = cartIngredientUsage.get(item.ingredientId) ?? 0;
+      const additionalNeeded = calculateRawStockRequiredClient(
+        item.quantityUsed,
+        item.unit,
+        item.purchaseUnit,
+        item.yieldPercent
+      );
+      const totalRequired = reservedInCart + additionalNeeded;
+      if (item.currentStock + 1e-9 < totalRequired) {
         list.push({
           ingredientId: item.ingredientId,
           name: item.name,
-          availableStock: Number(item.currentStock.toFixed(2)),
-          requiredStock: Number(required.toFixed(2)),
+          availableStock: Number(item.currentStock.toFixed(3)),
+          requiredStock: Number(totalRequired.toFixed(3)),
           unit: item.purchaseUnit,
         });
       }
     }
+    const desiredQty = getCartQty(recipe.id) + 1;
     return list.length > 0
       ? list
       : [
@@ -99,10 +146,9 @@ export default function QuickPosPage() {
   };
 
   const handleAddRecipe = (recipe: Recipe) => {
-    const currentQty = getCartQty(recipe.id);
-    const nextQty = currentQty + 1;
-    if (!recipe.canCook || nextQty > recipe.maxPortionsAvailable) {
-      setShortageItems(buildClientShortage(recipe, nextQty));
+    const remainingMore = getRemainingPortions(recipe);
+    if (!recipe.canCook || remainingMore <= 0) {
+      setShortageItems(buildClientShortage(recipe));
       return;
     }
 
@@ -113,8 +159,14 @@ export default function QuickPosPage() {
           c.recipe.id === recipe.id ? { ...c, quantity: c.quantity + 1 } : c
         );
       }
-      return [...prev, { recipe, quantity: 1 }];
+      return [...prev, { recipe, quantity: 1, note: "" }];
     });
+  };
+
+  const updateCartNote = (recipeId: string, note: string) => {
+    setCart((prev) =>
+      prev.map((c) => (c.recipe.id === recipeId ? { ...c, note } : c))
+    );
   };
 
   const decrementQty = (recipeId: string) => {
@@ -151,6 +203,7 @@ export default function QuickPosPage() {
         items: cart.map((c) => ({
           recipeId: c.recipe.id,
           quantity: c.quantity,
+          ...(c.note.trim() ? { note: c.note.trim() } : {}),
         })),
       });
 
@@ -221,7 +274,8 @@ export default function QuickPosPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {filteredRecipes.map((recipe) => {
               const cartQty = getCartQty(recipe.id);
-              const isLow = recipe.canCook && recipe.maxPortionsAvailable <= 3;
+              const remainingNow = getRemainingPortions(recipe);
+              const isLow = recipe.canCook && remainingNow <= 3;
 
               return (
                 <button
@@ -233,6 +287,8 @@ export default function QuickPosPage() {
                       ? "bg-slate-900/40 border-rose-500/30 opacity-75 hover:opacity-95"
                       : cartQty > 0
                       ? "bg-slate-800/80 border-emerald-500 shadow-glow"
+                      : remainingNow === 0
+                      ? "bg-slate-900/50 border-amber-500/35 opacity-80"
                       : "bg-slate-800/60 border-white/10 hover:border-emerald-500/40 hover:-translate-y-0.5"
                   }`}
                 >
@@ -245,7 +301,7 @@ export default function QuickPosPage() {
                         {isLow && (
                           <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 text-[10px] font-extrabold text-amber-300">
                             <Zap className="h-3 w-3" />
-                            เหลือ {recipe.maxPortionsAvailable} ที่
+                            {remainingNow > 0 ? `เหลือ ${remainingNow} ที่` : "ครบสต็อกในตะกร้า"}
                           </span>
                         )}
                       </div>
@@ -402,36 +458,51 @@ export default function QuickPosPage() {
               cart.map((item) => (
                 <div
                   key={item.recipe.id}
-                  className="flex items-center justify-between gap-2"
+                  className="space-y-1.5 pb-2.5 border-b border-white/[0.06] last:border-b-0 last:pb-0"
                 >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-slate-100 truncate">
-                      {item.recipe.name}
-                    </p>
-                    <p className="text-[11px] text-slate-400">
-                      {formatCurrency(item.recipe.sellingPrice)} / จาน
-                    </p>
-                  </div>
-                  <div className="flex items-center rounded-lg bg-white/5 border border-white/10">
-                    <button
-                      onClick={() => decrementQty(item.recipe.id)}
-                      className="p-1.5 text-slate-400 hover:text-white"
-                    >
-                      <Minus className="h-3.5 w-3.5" />
-                    </button>
-                    <span className="px-2 text-xs font-bold text-white">
-                      {item.quantity}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-slate-100 truncate">
+                        {item.recipe.name}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {formatCurrency(item.recipe.sellingPrice)} / จาน
+                      </p>
+                    </div>
+                    <div className="flex items-center rounded-lg bg-white/5 border border-white/10">
+                      <button
+                        onClick={() => decrementQty(item.recipe.id)}
+                        className="p-1.5 text-slate-400 hover:text-white"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="px-2 text-xs font-bold text-white">
+                        {item.quantity}
+                      </span>
+                      <button
+                        onClick={() =>
+                          handleAddRecipe(
+                            recipes.find((r) => r.id === item.recipe.id) ??
+                              item.recipe
+                          )
+                        }
+                        className="p-1.5 text-emerald-400 hover:text-emerald-300"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <span className="w-16 text-right text-xs font-bold text-[#00F5A0]">
+                      {formatCurrency(item.recipe.sellingPrice * item.quantity)}
                     </span>
-                    <button
-                      onClick={() => handleAddRecipe(item.recipe)}
-                      className="p-1.5 text-emerald-400 hover:text-emerald-300"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
                   </div>
-                  <span className="w-16 text-right text-xs font-bold text-[#00F5A0]">
-                    {formatCurrency(item.recipe.sellingPrice * item.quantity)}
-                  </span>
+                  <input
+                    type="text"
+                    value={item.note}
+                    onChange={(e) => updateCartNote(item.recipe.id, e.target.value)}
+                    placeholder="หมายเหตุครัว เช่น ไม่เผ็ด, สุก Medium-Rare, แยกซอส..."
+                    maxLength={200}
+                    className="w-full rounded-lg bg-slate-900/70 border border-white/10 px-2.5 py-1 text-[11px] text-slate-200 placeholder:text-slate-500 focus:border-emerald-500/50 focus:outline-none"
+                  />
                 </div>
               ))
             )}

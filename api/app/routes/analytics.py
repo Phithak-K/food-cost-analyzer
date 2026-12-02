@@ -14,19 +14,29 @@ router = APIRouter(prefix="/api/analytics", tags=["Analytics, AI Forecast & KDS"
 
 
 @router.get("/menu-matrix")
-def get_menu_matrix(db: Session = Depends(get_db)):
+def get_menu_matrix(
+    db: Session = Depends(get_db),
+    _user: AuthUser = Depends(require_roles("manager")),
+):
     data = CalculatorService.get_menu_matrix_analytics(db)
     return {"success": True, "data": data}
 
 
 @router.get("/forecast")
-def get_demand_forecast(db: Session = Depends(get_db)):
+def get_demand_forecast(
+    db: Session = Depends(get_db),
+    _user: AuthUser = Depends(require_roles("manager")),
+):
     data = ForecastService.get_demand_and_waste_forecast(db)
     return {"success": True, "data": data}
 
 
 @router.post("/simulate")
-def simulate_what_if(payload: SimulationRequest, db: Session = Depends(get_db)):
+def simulate_what_if(
+    payload: SimulationRequest,
+    db: Session = Depends(get_db),
+    _user: AuthUser = Depends(require_roles("manager")),
+):
     data = SimulationService.simulate_cost_impact(db, payload)
     return {"success": True, "data": data}
 

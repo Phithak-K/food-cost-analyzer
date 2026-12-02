@@ -88,6 +88,7 @@ def init_db() -> None:
     required_columns: dict[str, list[tuple[str, str]]] = {
         "ingredients": [
             ("supplier", "VARCHAR(255) NOT NULL DEFAULT 'General Supplier'"),
+            ("shelf_life_days", "INTEGER NOT NULL DEFAULT 7"),
         ],
         "recipes": [
             ("units_sold_monthly", "INTEGER NOT NULL DEFAULT 100"),
@@ -125,6 +126,7 @@ def init_db() -> None:
                 ("ingredients", "ck_ingredients_purchase_quantity_positive", "purchase_quantity > 0"),
                 ("ingredients", "ck_ingredients_yield_percent_range", "yield_percent > 0 AND yield_percent <= 100"),
                 ("ingredients", "ck_ingredients_min_stock_non_negative", "min_stock_alert >= 0"),
+                ("ingredients", "ck_ingredients_shelf_life_positive", "shelf_life_days >= 1"),
                 ("recipes", "ck_recipes_selling_price_positive", "selling_price > 0"),
                 ("recipes", "ck_recipes_target_cost_range", "target_cost_percent > 0 AND target_cost_percent <= 100"),
                 ("recipe_ingredients", "ck_recipe_ingredients_qty_positive", "quantity_used > 0"),
@@ -149,14 +151,14 @@ def init_db() -> None:
                         text(f"ALTER TABLE {table_name} ADD CONSTRAINT {con_name} CHECK ({expr})")
                     )
 
-            # Upgrade legacy DOUBLE PRECISION columns to exact fixed-point NUMERIC(p, s)
+            # Upgrade legacy DOUBLE PRECISION or lower-scale NUMERIC columns to exact fixed-point NUMERIC(p, s)
             numeric_migrations: list[tuple[str, str, int, int]] = [
                 ("ingredients", "purchase_price", 12, 2),
                 ("ingredients", "purchase_quantity", 12, 3),
                 ("ingredients", "cost_per_base_unit", 12, 6),
                 ("ingredients", "yield_percent", 5, 2),
-                ("ingredients", "current_stock", 12, 2),
-                ("ingredients", "min_stock_alert", 12, 2),
+                ("ingredients", "current_stock", 12, 3),
+                ("ingredients", "min_stock_alert", 12, 3),
                 ("recipes", "selling_price", 12, 2),
                 ("recipes", "target_cost_percent", 5, 2),
                 ("recipe_ingredients", "quantity_used", 12, 3),
@@ -164,25 +166,32 @@ def init_db() -> None:
                 ("orders", "total_cost", 12, 2),
                 ("order_items", "price_per_unit", 12, 2),
                 ("order_items", "cost_per_unit", 12, 2),
+                ("stock_movements", "quantity_change", 12, 3),
+                ("stock_movements", "balance_before", 12, 3),
+                ("stock_movements", "balance_after", 12, 3),
             ]
-            col_types = {
-                (row[0], row[1]): row[2]
+            col_meta = {
+                (row[0], row[1]): (row[2], row[3])
                 for row in conn.execute(
                     text(
-                        "SELECT table_name, column_name, data_type "
+                        "SELECT table_name, column_name, data_type, numeric_scale "
                         "FROM information_schema.columns "
                         "WHERE table_schema = 'public'"
                     )
                 ).fetchall()
             }
             for table_name, col_name, precision, scale in numeric_migrations:
-                current_type = col_types.get((table_name, col_name))
-                if current_type and current_type != "numeric":
+                meta = col_meta.get((table_name, col_name))
+                if not meta:
+                    continue
+                current_type, current_scale = meta
+                if current_type != "numeric" or current_scale != scale:
                     logger.info(
-                        "Migrating %s.%s from %s to NUMERIC(%d,%d)",
+                        "Migrating %s.%s from %s(scale=%s) to NUMERIC(%d,%d)",
                         table_name,
                         col_name,
                         current_type,
+                        current_scale,
                         precision,
                         scale,
                     )
@@ -249,3 +258,20 @@ def init_db() -> None:
             ]
             for idx_sql in pg_indexes:
                 conn.execute(text(idx_sql))
+
+            # Add UNIQUE index on orders.order_number defensively if no duplicate rows exist
+            if inspector.has_table("orders"):
+                dup_count = conn.execute(
+                    text(
+                        "SELECT COUNT(*) FROM ("
+                        "SELECT order_number FROM orders GROUP BY order_number HAVING COUNT(*) > 1"
+                        ") AS dups"
+                    )
+                ).scalar()
+                if dup_count == 0:
+                    conn.execute(
+                        text(
+                            "CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_order_number "
+                            "ON orders (order_number)"
+                        )
+                    )

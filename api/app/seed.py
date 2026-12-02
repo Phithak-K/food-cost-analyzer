@@ -15,64 +15,66 @@ from app.models import (
 from app.utils.unit_converter import UnitConverter
 
 # Base 40 Ingredients (includes demo low-stock items ing_25, ing_32, ing_33)
+# Tuple: (id, name, category, price, qty, unit, yield_pct, stock, min_alert, supplier, shelf_life_days)
 SEED_INGREDIENTS_BASE = [
-    ("ing_1", "Norwegian Salmon Fillet (ปลาแซลมอน)", "Seafood", 650.0, 1.0, "kg", 92.0, 80.0, 10.0, "Ocean Fresh Co."),
-    ("ing_2", "Australian Wagyu Ribeye MB4/5 (เนื้อวากิว)", "Meat", 1450.0, 1.0, "kg", 95.0, 50.0, 8.0, "Prime Butcher Supply"),
-    ("ing_3", "Jasmine Rice 105 (ข้าวหอมมะลิ)", "Dry Goods", 42.0, 1.0, "kg", 100.0, 150.0, 20.0, "Thai Rice Mill Ltd."),
-    ("ing_4", "Extra Virgin Olive Oil (น้ำมันมะกอก)", "Oil & Condiments", 380.0, 1.0, "L", 100.0, 80.0, 10.0, "Euro Imports Co."),
-    ("ing_5", "Italian Black Truffle Paste (เห็ดทรัฟเฟิลดำ)", "Specialty", 1200.0, 500.0, "g", 100.0, 5000.0, 500.0, "Gourmet Deli Supply"),
-    ("ing_6", "Fresh Heavy Cream 35% (วิปปิ้งครีมสด)", "Dairy", 185.0, 1.0, "L", 100.0, 250.0, 20.0, "Dairy Farm Thailand"),
-    ("ing_7", "Parmigiano Reggiano 24M (พาร์มีซานชีส)", "Dairy", 980.0, 1.0, "kg", 96.0, 45.0, 6.0, "Euro Imports Co."),
-    ("ing_8", "Fresh Tiger Prawns (กุ้งลายเสือ)", "Seafood", 450.0, 1.0, "kg", 75.0, 60.0, 10.0, "Ocean Fresh Co."),
-    ("ing_9", "Organic Baby Spinach (ผักโขม)", "Produce", 180.0, 1.0, "kg", 88.0, 35.0, 6.0, "Green Valley Organic"),
-    ("ing_10", "Kurobuta Pork Chop (พอร์คชอปคุโรบูตะ)", "Meat", 360.0, 1.0, "kg", 92.0, 60.0, 10.0, "Prime Butcher Supply"),
-    ("ing_11", "S-Pure Chicken Breast (อกไก่ออร์แกนิก)", "Meat", 135.0, 1.0, "kg", 95.0, 60.0, 10.0, "Betagro Fresh"),
-    ("ing_12", "Smoked Streaky Bacon (เบคอนรมควันไม้แอปเปิ้ล)", "Meat", 290.0, 1.0, "kg", 98.0, 18.0, 5.0, "Artisan Smokehouse"),
-    ("ing_13", "Organic Hen Eggs No.1 (ไข่ไก่ออร์แกนิกคัดพิเศษ)", "Dairy", 165.0, 30.0, "pack", 100.0, 120.0, 20.0, "Happy Hen Farm"),
-    ("ing_14", "Pure Anchor Butter Unsalted (เนยสดแท้ชนิดจืด)", "Dairy", 260.0, 1.0, "kg", 100.0, 22.0, 5.0, "Fonterra Foodservices"),
-    ("ing_15", "Meiji Pasteurized Fresh Milk (นมสดพาสเจอร์ไรส์)", "Dairy", 98.0, 2.0, "L", 100.0, 300.0, 25.0, "CP-Meiji Supply"),
-    ("ing_16", "Fresh Garlic & French Rosemary (กระเทียมและโรสแมรี่สด)", "Produce", 120.0, 1.0, "kg", 88.0, 25.0, 4.0, "Royal Project Foundation"),
-    ("ing_17", "Hydroponic Salad Greens & Tomatoes (ผักสลัดรวมและมะเขือเทศเชอร์รี่)", "Produce", 160.0, 1.0, "kg", 90.0, 30.0, 5.0, "Green Valley Organic"),
-    ("ing_18", "Fresh Champignon Mushrooms (เห็ดแชมปิญองสด)", "Produce", 190.0, 1.0, "kg", 92.0, 28.0, 5.0, "Royal Project Foundation"),
-    ("ing_19", "Wild Holy Basil & Bird Eye Chili (ใบกะเพราป่าและพริกขี้หนู)", "Produce", 95.0, 1.0, "kg", 85.0, 20.0, 4.0, "Thai Fresh Market"),
-    ("ing_20", "Italian Bronze-Cut Spaghetti No.12 (เส้นสปาเก็ตตี้อิตาเลียน)", "Dry Goods", 140.0, 1.0, "kg", 100.0, 60.0, 10.0, "Euro Imports Co."),
-    ("ing_21", "Ceremonial Uji Matcha Powder (ผงมัทฉะอุจิแท้เกรดพิธีการ)", "Specialty", 850.0, 100.0, "g", 100.0, 2000.0, 250.0, "Kyoto Tea Imports"),
-    ("ing_22", "100% Japanese Yuzu Purée (น้ำส้มยูซุคั้นสดแท้)", "Specialty", 690.0, 1.0, "L", 100.0, 35.0, 5.0, "Tokyo Gourmet Direct"),
-    ("ing_23", "Single Origin Arabica Beans (เมล็ดกาแฟอาราบิก้าคั่วพิเศษ)", "Specialty", 780.0, 1.0, "kg", 100.0, 45.0, 8.0, "Chiang Mai Artisan Roasters"),
-    ("ing_24", "Belgian Dark Chocolate 70.5% Callets (ดาร์กช็อกโกแลตเบลเยียม)", "Specialty", 520.0, 1.0, "kg", 100.0, 40.0, 6.0, "Callebaut Thailand"),
-    ("ing_25", "Golden French Butter Croissant Dough (แป้งครัวซองต์เนยสดฝรั่งเศส)", "Bakery", 35.0, 1.0, "pcs", 100.0, 3.0, 15.0, "Bridor Gourmet France"),  # Demo Low Stock: 3 pcs
-    ("ing_26", "Avocado Hass Grade A (อะโวคาโดแฮสส์คัดสด)", "Produce", 240.0, 1.0, "kg", 70.0, 80.0, 10.0, "New Zealand Fresh Produce"),
-    ("ing_27", "Organic Passion Fruit Purée (เสาวรสสดแท้ 100%)", "Specialty", 280.0, 1.0, "L", 100.0, 60.0, 8.0, "Royal Project Foundation"),
-    ("ing_28", "French Crispy Potato Fries (มันฝรั่งเส้นสไตล์ฝรั่งเศส)", "Dry Goods", 95.0, 1.0, "kg", 95.0, 120.0, 15.0, "McCain Foods"),
-    ("ing_29", "White Truffle Olive Oil (น้ำมันเห็ดทรัฟเฟิลขาวเข้มข้น)", "Specialty", 890.0, 1.0, "L", 100.0, 50.0, 6.0, "Urbani Tartufi Italy"),
-    ("ing_30", "Hokkaido Scallops Sashimi Grade (หอยเชลล์ฮอกไกโดเกรดซาชิมิ)", "Seafood", 1200.0, 1.0, "kg", 95.0, 50.0, 8.0, "Hokkaido Seafood Direct"),
-    ("ing_31", "Italian Squid Ink Spaghetti (เส้นสปาเก็ตตี้หมึกดำอิตาเลียน)", "Dry Goods", 190.0, 1.0, "kg", 100.0, 60.0, 10.0, "De Cecco Italy"),
-    ("ing_32", "French Foie Gras Rougié (ตับห่านฟัวกราส์ฝรั่งเศส)", "Meat", 2400.0, 1.0, "kg", 90.0, 0.1, 5.0, "Rougié Gourmet France"),  # Demo Critical Low Stock: 100g (1 dish only!)
-    ("ing_33", "Artisan Burrata Cheese (ชีสบูร์ราตาอิตาเลียนสด)", "Dairy", 160.0, 1.0, "pcs", 100.0, 2.0, 10.0, "Caseificio Italiano"),  # Demo Critical Low Stock: 2 pcs
-    ("ing_34", "Fuji Apple & Cinnamon Compote (แอปเปิ้ลฟูจิและซินนามอน)", "Specialty", 220.0, 1.0, "kg", 100.0, 60.0, 8.0, "Aomori Apple Supply"),
-    ("ing_35", "Craft Japanese Yuzu Soda & Tonic (คราฟต์ยูซุโซดาโทนิก)", "Beverage", 45.0, 1.0, "can", 100.0, 250.0, 30.0, "Kochi Citrus Direct"),
-    ("ing_36", "Fresh Atlantic Black Mussels (หอยแมลงภู่ดำแอตแลนติกสด)", "Seafood", 350.0, 1.0, "kg", 80.0, 40.0, 8.0, "Ocean Fresh Co."),
-    ("ing_37", "White Wine Pinot Grigio for Cooking (ไวน์ขาวสำหรับปรุงอาหาร)", "Oil & Condiments", 280.0, 1.0, "L", 100.0, 35.0, 5.0, "Euro Imports Co."),
-    ("ing_38", "Japanese A5 Miyazaki Wagyu Striploin (เนื้อวากิวมิยาซากิ A5 คัดพิเศษ)", "Meat", 3200.0, 1.0, "kg", 98.0, 20.0, 5.0, "Miyazaki Wagyu Guild Japan"),
-    ("ing_39", "Matcha Green Tea Espuma & Whipped Cream (เอสพูม่าชาเขียวมัทฉะเข้มข้น)", "Dairy", 260.0, 1.0, "L", 100.0, 35.0, 5.0, "Uji Tea Master Farm"),
-    ("ing_40", "Italian Ladyfingers Savoiardi (บิสกิตเลดี้ฟิงเกอร์แท้)", "Bakery", 85.0, 1.0, "pack", 100.0, 80.0, 15.0, "Vicenzi Bakery Italy"),
+    ("ing_1", "Norwegian Salmon Fillet (ปลาแซลมอน)", "Seafood", 650.0, 1.0, "kg", 92.0, 80.0, 10.0, "Ocean Fresh Co.", 4),
+    ("ing_2", "Australian Wagyu Ribeye MB4/5 (เนื้อวากิว)", "Meat", 1450.0, 1.0, "kg", 95.0, 50.0, 8.0, "Prime Butcher Supply", 5),
+    ("ing_3", "Jasmine Rice 105 (ข้าวหอมมะลิ)", "Dry Goods", 42.0, 1.0, "kg", 100.0, 150.0, 20.0, "Thai Rice Mill Ltd.", 180),
+    ("ing_4", "Extra Virgin Olive Oil (น้ำมันมะกอก)", "Oil & Condiments", 380.0, 1.0, "L", 100.0, 80.0, 10.0, "Euro Imports Co.", 180),
+    ("ing_5", "Italian Black Truffle Paste (เห็ดทรัฟเฟิลดำ)", "Specialty", 1200.0, 500.0, "g", 100.0, 5000.0, 500.0, "Gourmet Deli Supply", 90),
+    ("ing_6", "Fresh Heavy Cream 35% (วิปปิ้งครีมสด)", "Dairy", 185.0, 1.0, "L", 100.0, 250.0, 20.0, "Dairy Farm Thailand", 7),
+    ("ing_7", "Parmigiano Reggiano 24M (พาร์มีซานชีส)", "Dairy", 980.0, 1.0, "kg", 96.0, 45.0, 6.0, "Euro Imports Co.", 45),
+    ("ing_8", "Fresh Tiger Prawns (กุ้งลายเสือ)", "Seafood", 450.0, 1.0, "kg", 75.0, 60.0, 10.0, "Ocean Fresh Co.", 3),
+    ("ing_9", "Organic Baby Spinach (ผักโขม)", "Produce", 180.0, 1.0, "kg", 88.0, 35.0, 6.0, "Green Valley Organic", 4),
+    ("ing_10", "Kurobuta Pork Chop (พอร์คชอปคุโรบูตะ)", "Meat", 360.0, 1.0, "kg", 92.0, 60.0, 10.0, "Prime Butcher Supply", 4),
+    ("ing_11", "S-Pure Chicken Breast (อกไก่ออร์แกนิก)", "Meat", 135.0, 1.0, "kg", 95.0, 60.0, 10.0, "Betagro Fresh", 4),
+    ("ing_12", "Smoked Streaky Bacon (เบคอนรมควันไม้แอปเปิ้ล)", "Meat", 290.0, 1.0, "kg", 98.0, 18.0, 5.0, "Artisan Smokehouse", 14),
+    ("ing_13", "Organic Hen Eggs No.1 (ไข่ไก่ออร์แกนิกคัดพิเศษ)", "Dairy", 165.0, 30.0, "pcs", 100.0, 360.0, 120.0, "Happy Hen Farm", 14),
+    ("ing_14", "Pure Anchor Butter Unsalted (เนยสดแท้ชนิดจืด)", "Dairy", 260.0, 1.0, "kg", 100.0, 22.0, 5.0, "Fonterra Foodservices", 30),
+    ("ing_15", "Meiji Pasteurized Fresh Milk (นมสดพาสเจอร์ไรส์)", "Dairy", 98.0, 2.0, "L", 100.0, 300.0, 25.0, "CP-Meiji Supply", 7),
+    ("ing_16", "Fresh Garlic & French Rosemary (กระเทียมและโรสแมรี่สด)", "Produce", 120.0, 1.0, "kg", 88.0, 25.0, 4.0, "Royal Project Foundation", 10),
+    ("ing_17", "Hydroponic Salad Greens & Tomatoes (ผักสลัดรวมและมะเขือเทศเชอร์รี่)", "Produce", 160.0, 1.0, "kg", 90.0, 30.0, 5.0, "Green Valley Organic", 4),
+    ("ing_18", "Fresh Champignon Mushrooms (เห็ดแชมปิญองสด)", "Produce", 190.0, 1.0, "kg", 92.0, 28.0, 5.0, "Royal Project Foundation", 5),
+    ("ing_19", "Wild Holy Basil & Bird Eye Chili (ใบกะเพราป่าและพริกขี้หนู)", "Produce", 95.0, 1.0, "kg", 85.0, 20.0, 4.0, "Thai Fresh Market", 5),
+    ("ing_20", "Italian Bronze-Cut Spaghetti No.12 (เส้นสปาเก็ตตี้อิตาเลียน)", "Dry Goods", 140.0, 1.0, "kg", 100.0, 60.0, 10.0, "Euro Imports Co.", 180),
+    ("ing_21", "Ceremonial Uji Matcha Powder (ผงมัทฉะอุจิแท้เกรดพิธีการ)", "Specialty", 850.0, 100.0, "g", 100.0, 2000.0, 250.0, "Kyoto Tea Imports", 120),
+    ("ing_22", "100% Japanese Yuzu Purée (น้ำส้มยูซุคั้นสดแท้)", "Specialty", 690.0, 1.0, "L", 100.0, 35.0, 5.0, "Tokyo Gourmet Direct", 30),
+    ("ing_23", "Single Origin Arabica Beans (เมล็ดกาแฟอาราบิก้าคั่วพิเศษ)", "Specialty", 780.0, 1.0, "kg", 100.0, 45.0, 8.0, "Chiang Mai Artisan Roasters", 60),
+    ("ing_24", "Belgian Dark Chocolate 70.5% Callets (ดาร์กช็อกโกแลตเบลเยียม)", "Specialty", 520.0, 1.0, "kg", 100.0, 40.0, 6.0, "Callebaut Thailand", 120),
+    ("ing_25", "Golden French Butter Croissant Dough (แป้งครัวซองต์เนยสดฝรั่งเศส)", "Bakery", 35.0, 1.0, "pcs", 100.0, 3.0, 15.0, "Bridor Gourmet France", 30),  # Demo Low Stock: 3 pcs
+    ("ing_26", "Avocado Hass Grade A (อะโวคาโดแฮสส์คัดสด)", "Produce", 240.0, 1.0, "kg", 70.0, 80.0, 10.0, "New Zealand Fresh Produce", 5),
+    ("ing_27", "Organic Passion Fruit Purée (เสาวรสสดแท้ 100%)", "Specialty", 280.0, 1.0, "L", 100.0, 60.0, 8.0, "Royal Project Foundation", 30),
+    ("ing_28", "French Crispy Potato Fries (มันฝรั่งเส้นสไตล์ฝรั่งเศส)", "Dry Goods", 95.0, 1.0, "kg", 95.0, 120.0, 15.0, "McCain Foods", 90),
+    ("ing_29", "White Truffle Olive Oil (น้ำมันเห็ดทรัฟเฟิลขาวเข้มข้น)", "Specialty", 890.0, 1.0, "L", 100.0, 50.0, 6.0, "Urbani Tartufi Italy", 120),
+    ("ing_30", "Hokkaido Scallops Sashimi Grade (หอยเชลล์ฮอกไกโดเกรดซาชิมิ)", "Seafood", 1200.0, 1.0, "kg", 95.0, 50.0, 8.0, "Hokkaido Seafood Direct", 3),
+    ("ing_31", "Italian Squid Ink Spaghetti (เส้นสปาเก็ตตี้หมึกดำอิตาเลียน)", "Dry Goods", 190.0, 1.0, "kg", 100.0, 60.0, 10.0, "De Cecco Italy", 180),
+    ("ing_32", "French Foie Gras Rougié (ตับห่านฟัวกราส์ฝรั่งเศส)", "Meat", 2400.0, 1.0, "kg", 90.0, 0.1, 5.0, "Rougié Gourmet France", 4),  # Demo Critical Low Stock: 100g (1 dish only!)
+    ("ing_33", "Artisan Burrata Cheese (ชีสบูร์ราตาอิตาเลียนสด)", "Dairy", 160.0, 1.0, "pcs", 100.0, 2.0, 10.0, "Caseificio Italiano", 4),  # Demo Critical Low Stock: 2 pcs
+    ("ing_34", "Fuji Apple & Cinnamon Compote (แอปเปิ้ลฟูจิและซินนามอน)", "Specialty", 220.0, 1.0, "kg", 100.0, 60.0, 8.0, "Aomori Apple Supply", 21),
+    ("ing_35", "Craft Japanese Yuzu Soda & Tonic (คราฟต์ยูซุโซดาโทนิก)", "Beverage", 45.0, 1.0, "can", 100.0, 250.0, 30.0, "Kochi Citrus Direct", 180),
+    ("ing_36", "Fresh Atlantic Black Mussels (หอยแมลงภู่ดำแอตแลนติกสด)", "Seafood", 350.0, 1.0, "kg", 80.0, 40.0, 8.0, "Ocean Fresh Co.", 2),
+    ("ing_37", "White Wine Pinot Grigio for Cooking (ไวน์ขาวสำหรับปรุงอาหาร)", "Oil & Condiments", 280.0, 1.0, "L", 100.0, 35.0, 5.0, "Euro Imports Co.", 90),
+    ("ing_38", "Japanese A5 Miyazaki Wagyu Striploin (เนื้อวากิวมิยาซากิ A5 คัดพิเศษ)", "Meat", 3200.0, 1.0, "kg", 98.0, 20.0, 5.0, "Miyazaki Wagyu Guild Japan", 5),
+    ("ing_39", "Matcha Green Tea Espuma & Whipped Cream (เอสพูม่าชาเขียวมัทฉะเข้มข้น)", "Dairy", 260.0, 1.0, "L", 100.0, 35.0, 5.0, "Uji Tea Master Farm", 3),
+    ("ing_40", "Italian Ladyfingers Savoiardi (บิสกิตเลดี้ฟิงเกอร์แท้)", "Bakery", 85.0, 1.0, "pack", 100.0, 80.0, 15.0, "Vicenzi Bakery Italy", 90),
 ]
 
 # Expansion Batch v2: 10 New Signature Gourmet Ingredients (ing_41 .. ing_50)
 SEED_INGREDIENTS_V2 = [
-    ("ing_41", "Hokkaido Uni Bafun (ไข่หอยเม่นฮอกไกโดเกรดพรีเมียม)", "Seafood", 2800.0, 250.0, "g", 98.0, 400.0, 150.0, "Hokkaido Seafood Direct"),
-    ("ing_42", "Bluefin Tuna Akami Sashimi Grade (ทูน่าบลูฟินอากามิ)", "Seafood", 1650.0, 1.0, "kg", 92.0, 25.0, 6.0, "Toyosu Market Direct"),
-    ("ing_43", "French Duck Breast Magret (อกเป็ดฝรั่งเศสมากเรต์)", "Meat", 680.0, 1.0, "kg", 90.0, 32.0, 8.0, "Rougié Gourmet France"),
-    ("ing_44", "Japanese Mentaiko Spicy Cod Roe (ไข่ปลาเมนไทโกะฮากาตะ)", "Seafood", 1150.0, 1.0, "kg", 96.0, 14.0, 4.0, "Fukuoka Gourmet Import"),
-    ("ing_45", "Italian Mascarpone Cheese (มาสคาร์โปเนชีสอิตาเลียน)", "Dairy", 460.0, 1.0, "kg", 100.0, 22.0, 5.0, "Caseificio Italiano"),
-    ("ing_46", "Sicilian Roasted Pistachio Paste (พาสต้าพิสตาชิโอซิซิลีแท้)", "Specialty", 1480.0, 1.0, "kg", 100.0, 12.0, 3.0, "Bronte Nut Imports"),
-    ("ing_47", "Fresh Nam Dok Mai Mango (มะม่วงน้ำดอกไม้สุกคัดเกรด)", "Produce", 110.0, 1.0, "kg", 72.0, 45.0, 10.0, "Royal Project Foundation"),
-    ("ing_48", "Japanese Yuzu Ponzu & Truffle Soy Glaze (ซอสพอนสึยูซุโชยุทรัฟเฟิล)", "Oil & Condiments", 420.0, 1.0, "L", 100.0, 28.0, 6.0, "Tokyo Gourmet Direct"),
-    ("ing_49", "Artisan Butter Brioche Bun (ขนมปังบริยอชเนยสดโฮมเมด)", "Bakery", 28.0, 1.0, "pcs", 100.0, 95.0, 20.0, "Bridor Gourmet France"),
-    ("ing_50", "Cold-Pressed Strawberry & Rose Purée (เพียวเร่สตรอว์เบอร์รีและกุหลาบ)", "Beverage", 340.0, 1.0, "L", 100.0, 38.0, 8.0, "Chiang Mai Berry Farm"),
+    ("ing_41", "Hokkaido Uni Bafun (ไข่หอยเม่นฮอกไกโดเกรดพรีเมียม)", "Seafood", 2800.0, 250.0, "g", 98.0, 400.0, 150.0, "Hokkaido Seafood Direct", 3),
+    ("ing_42", "Bluefin Tuna Akami Sashimi Grade (ทูน่าบลูฟินอากามิ)", "Seafood", 1650.0, 1.0, "kg", 92.0, 25.0, 6.0, "Toyosu Market Direct", 3),
+    ("ing_43", "French Duck Breast Magret (อกเป็ดฝรั่งเศสมากเรต์)", "Meat", 680.0, 1.0, "kg", 90.0, 32.0, 8.0, "Rougié Gourmet France", 5),
+    ("ing_44", "Japanese Mentaiko Spicy Cod Roe (ไข่ปลาเมนไทโกะฮากาตะ)", "Seafood", 1150.0, 1.0, "kg", 96.0, 14.0, 4.0, "Fukuoka Gourmet Import", 7),
+    ("ing_45", "Italian Mascarpone Cheese (มาสคาร์โปเนชีสอิตาเลียน)", "Dairy", 460.0, 1.0, "kg", 100.0, 22.0, 5.0, "Caseificio Italiano", 7),
+    ("ing_46", "Sicilian Roasted Pistachio Paste (พาสต้าพิสตาชิโอซิซิลีแท้)", "Specialty", 1480.0, 1.0, "kg", 100.0, 12.0, 3.0, "Bronte Nut Imports", 90),
+    ("ing_47", "Fresh Nam Dok Mai Mango (มะม่วงน้ำดอกไม้สุกคัดเกรด)", "Produce", 110.0, 1.0, "kg", 72.0, 45.0, 10.0, "Royal Project Foundation", 5),
+    ("ing_48", "Japanese Yuzu Ponzu & Truffle Soy Glaze (ซอสพอนสึยูซุโชยุทรัฟเฟิล)", "Oil & Condiments", 420.0, 1.0, "L", 100.0, 28.0, 6.0, "Tokyo Gourmet Direct", 90),
+    ("ing_49", "Artisan Butter Brioche Bun (ขนมปังบริยอชเนยสดโฮมเมด)", "Bakery", 28.0, 1.0, "pcs", 100.0, 95.0, 20.0, "Bridor Gourmet France", 4),
+    ("ing_50", "Cold-Pressed Strawberry & Rose Purée (เพียวเร่สตรอว์เบอร์รีและกุหลาบ)", "Beverage", 340.0, 1.0, "L", 100.0, 38.0, 8.0, "Chiang Mai Berry Farm", 30),
 ]
 
 SEED_INGREDIENTS = SEED_INGREDIENTS_BASE + SEED_INGREDIENTS_V2
+SEED_SHELF_LIFE_MAP: dict[str, int] = {item[0]: item[10] for item in SEED_INGREDIENTS}
 
 # Base 30 Recipes
 SEED_RECIPES_BASE = [
@@ -137,6 +139,7 @@ def _insert_ingredients(db: Session, items: list[tuple]) -> None:
         stock,
         min_alert,
         supplier,
+        shelf_life_days,
     ) in items:
         cost_per_base = UnitConverter.compute_cost_per_base_unit(price, qty, unit)
         db.add(
@@ -151,6 +154,7 @@ def _insert_ingredients(db: Session, items: list[tuple]) -> None:
                 yield_percent=Decimal(str(yield_pct)),
                 current_stock=Decimal(str(stock)),
                 min_stock_alert=Decimal(str(min_alert)),
+                shelf_life_days=int(shelf_life_days),
                 supplier=supplier,
             )
         )
@@ -436,3 +440,50 @@ def seed_expanded_menu_v2_if_missing(db: Session) -> None:
 
     _insert_v2_stock_movements(db, now)
     db.commit()
+
+
+def migrate_legacy_data_fixes(db: Session) -> None:
+    """
+    Idempotently repairs legacy seed data in an existing database:
+    1. Fixes ing_13 (Organic Hen Eggs) purchase_unit from 'pack' -> 'pcs' so
+       30-egg trays (165 THB / 30 pcs = 5.50 THB/egg) match recipe 'pcs' units.
+    2. Populates accurate per-ingredient shelf_life_days for seeded ingredients
+       upgraded from the legacy schema (where ALTER TABLE defaulted all rows to 7).
+    """
+    changed = False
+
+    seeded_rows = (
+        db.query(Ingredient)
+        .filter(Ingredient.id.in_(list(SEED_SHELF_LIFE_MAP.keys())))
+        .all()
+    )
+    by_id = {row.id: row for row in seeded_rows}
+
+    eggs = by_id.get("ing_13")
+    if eggs and eggs.purchase_unit.strip().lower() == "pack":
+        eggs.purchase_unit = "pcs"
+        if float(eggs.current_stock) == 120.0:
+            eggs.current_stock = Decimal("360.000")
+        if float(eggs.min_stock_alert) == 20.0:
+            eggs.min_stock_alert = Decimal("120.000")
+        eggs.cost_per_base_unit = Decimal(
+            str(
+                UnitConverter.compute_cost_per_base_unit(
+                    float(eggs.purchase_price),
+                    float(eggs.purchase_quantity),
+                    eggs.purchase_unit,
+                )
+            )
+        )
+        changed = True
+
+    # Backfill realistic shelf_life_days if existing seeded rows still all have legacy default 7
+    if seeded_rows and all(int(r.shelf_life_days) == 7 for r in seeded_rows):
+        for row in seeded_rows:
+            target_days = SEED_SHELF_LIFE_MAP.get(row.id)
+            if target_days is not None and int(row.shelf_life_days) != target_days:
+                row.shelf_life_days = target_days
+                changed = True
+
+    if changed:
+        db.commit()

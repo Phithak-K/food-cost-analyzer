@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   RotateCcw,
+  Search,
   SlidersHorizontal,
   TrendingDown,
   TrendingUp,
@@ -15,19 +16,36 @@ import { formatCurrency, formatPercent } from "@/lib/formatters";
 import type { SimulationResult } from "@/types";
 
 export default function WhatIfSimulationPage() {
-  const { ingredients } = useApp();
+  const { authVerified, role, ingredients } = useApp();
   const [adjustments, setAdjustments] = useState<Record<string, number>>({
     ing_1: 20, // Default demo shock: Salmon +20%
     ing_2: 15, // Wagyu +15%
   });
   const [threshold, setThreshold] = useState(35);
+  const [search, setSearch] = useState("");
+  const [showModifiedOnly, setShowModifiedOnly] = useState(false);
   const [result, setResult] = useState<SimulationResult | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // Top key ingredients for quick slider control
-  const featuredIngredients = ingredients.slice(0, 12);
+  const modifiedCount = useMemo(
+    () => Object.values(adjustments).filter((v) => v !== 0).length,
+    [adjustments]
+  );
+
+  const visibleIngredients = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return ingredients.filter((ing) => {
+      if (showModifiedOnly && (adjustments[ing.id] ?? 0) === 0) return false;
+      if (!q) return true;
+      return (
+        ing.name.toLowerCase().includes(q) ||
+        ing.category.toLowerCase().includes(q)
+      );
+    });
+  }, [ingredients, search, showModifiedOnly, adjustments]);
 
   useEffect(() => {
+    if (!authVerified || role !== "manager") return;
     const activeAdjustments = Object.entries(adjustments)
       .filter(([, pct]) => pct !== 0)
       .map(([ingredientId, percentChange]) => ({ ingredientId, percentChange }));
@@ -46,7 +64,7 @@ export default function WhatIfSimulationPage() {
     }, 180);
 
     return () => clearTimeout(timer);
-  }, [adjustments, threshold]);
+  }, [authVerified, role, adjustments, threshold]);
 
   const setPct = (id: string, val: number) => {
     setAdjustments((prev) => ({ ...prev, [id]: val }));
@@ -176,55 +194,88 @@ export default function WhatIfSimulationPage() {
               </div>
             </div>
 
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[160px]">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={`ค้นหาวัตถุดิบทั้ง ${ingredients.length} รายการ...`}
+                  className="input-dark pl-9 py-1.5 text-xs"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowModifiedOnly((v) => !v)}
+                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold border transition shrink-0 ${
+                  showModifiedOnly
+                    ? "bg-emerald-500/20 border-emerald-500/50 text-[#00F5A0]"
+                    : "bg-white/[0.03] border-white/10 text-slate-400 hover:text-white"
+                }`}
+              >
+                กำลังปรับ ({modifiedCount})
+              </button>
+            </div>
+
             <div className="space-y-3.5 max-h-[520px] overflow-y-auto pr-1">
-              {featuredIngredients.map((ing) => {
-                const pct = adjustments[ing.id] ?? 0;
-                const simPrice = ing.purchasePrice * (1 + pct / 100);
-                return (
-                  <div
-                    key={ing.id}
-                    className={`rounded-xl p-3.5 border transition ${
-                      pct !== 0
-                        ? pct > 0
-                          ? "bg-rose-500/10 border-rose-500/35"
-                          : "bg-emerald-500/10 border-emerald-500/35"
-                        : "bg-white/[0.02] border-white/[0.07]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="text-xs font-bold text-slate-100 truncate">
-                        {ing.name}
-                      </span>
-                      <span
-                        className={`text-xs font-extrabold shrink-0 ${
-                          pct > 0
-                            ? "text-rose-400"
-                            : pct < 0
-                            ? "text-[#00F5A0]"
-                            : "text-slate-400"
-                        }`}
-                      >
-                        {pct > 0 ? `+${pct}%` : `${pct}%`}
-                      </span>
+              {visibleIngredients.length === 0 ? (
+                <p className="py-10 text-center text-xs text-slate-500">
+                  ไม่พบวัตถุดิบที่ตรงเงื่อนไขการค้นหา
+                </p>
+              ) : (
+                visibleIngredients.map((ing) => {
+                  const pct = adjustments[ing.id] ?? 0;
+                  const simPrice = ing.purchasePrice * (1 + pct / 100);
+                  const qtyUnitLabel = `${ing.purchaseQuantity} ${ing.purchaseUnit}`;
+                  return (
+                    <div
+                      key={ing.id}
+                      className={`rounded-xl p-3.5 border transition ${
+                        pct !== 0
+                          ? pct > 0
+                            ? "bg-rose-500/10 border-rose-500/35"
+                            : "bg-emerald-500/10 border-emerald-500/35"
+                          : "bg-white/[0.02] border-white/[0.07]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <span className="text-xs font-bold text-slate-100 truncate">
+                          {ing.name}
+                        </span>
+                        <span
+                          className={`text-xs font-extrabold shrink-0 ${
+                            pct > 0
+                              ? "text-rose-400"
+                              : pct < 0
+                              ? "text-[#00F5A0]"
+                              : "text-slate-400"
+                          }`}
+                        >
+                          {pct > 0 ? `+${pct}%` : `${pct}%`}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={-40}
+                        max={100}
+                        step={5}
+                        value={pct}
+                        onChange={(e) => setPct(ing.id, Number(e.target.value))}
+                        className="w-full accent-emerald-400 cursor-pointer"
+                      />
+                      <div className="flex justify-between text-[11px] text-slate-400 mt-1">
+                        <span>
+                          เดิม: {formatCurrency(ing.purchasePrice)} / {qtyUnitLabel}
+                        </span>
+                        <span className="font-semibold text-slate-200">
+                          จำลอง: {formatCurrency(simPrice)} / {qtyUnitLabel}
+                        </span>
+                      </div>
                     </div>
-                    <input
-                      type="range"
-                      min={-40}
-                      max={100}
-                      step={5}
-                      value={pct}
-                      onChange={(e) => setPct(ing.id, Number(e.target.value))}
-                      className="w-full accent-emerald-400 cursor-pointer"
-                    />
-                    <div className="flex justify-between text-[11px] text-slate-400 mt-1">
-                      <span>เดิม: {formatCurrency(ing.purchasePrice)}/{ing.purchaseUnit}</span>
-                      <span className="font-semibold text-slate-200">
-                        จำลอง: {formatCurrency(simPrice)}/{ing.purchaseUnit}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </div>
 

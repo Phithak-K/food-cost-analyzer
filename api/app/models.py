@@ -34,6 +34,7 @@ class Ingredient(Base):
         CheckConstraint("purchase_quantity > 0", name="ck_ingredients_purchase_quantity_positive"),
         CheckConstraint("yield_percent > 0 AND yield_percent <= 100", name="ck_ingredients_yield_percent_range"),
         CheckConstraint("min_stock_alert >= 0", name="ck_ingredients_min_stock_non_negative"),
+        CheckConstraint("shelf_life_days >= 1", name="ck_ingredients_shelf_life_positive"),
         Index(
             "ix_ingredients_low_stock",
             "current_stock",
@@ -49,8 +50,9 @@ class Ingredient(Base):
     purchase_unit: Mapped[str] = mapped_column(String(32), nullable=False, default="kg")
     cost_per_base_unit: Mapped[Decimal] = mapped_column(Numeric(12, 6), nullable=False, default=Decimal("0.000000"))
     yield_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False, default=Decimal("100.00"))
-    current_stock: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=Decimal("0.00"))
-    min_stock_alert: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=Decimal("5.00"))
+    current_stock: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False, default=Decimal("0.000"))
+    min_stock_alert: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False, default=Decimal("5.000"))
+    shelf_life_days: Mapped[int] = mapped_column(Integer, nullable=False, default=7)
     supplier: Mapped[str] = mapped_column(String(255), nullable=False, default="General Supplier")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
@@ -140,7 +142,7 @@ class Order(Base):
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
-    order_number: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    order_number: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
     table_number: Mapped[str] = mapped_column(String(64), nullable=False, default="โต๊ะ 01")
     order_type: Mapped[str] = mapped_column(
         String(64), nullable=False, default="ทานที่ร้าน (Dine-In)"
@@ -204,10 +206,10 @@ class StockMovement(Base):
     )
     ingredient_name: Mapped[str] = mapped_column(String(255), nullable=False)
     movement_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
-    quantity_change: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    quantity_change: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
     unit: Mapped[str] = mapped_column(String(32), nullable=False)
-    balance_before: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
-    balance_after: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    balance_before: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
+    balance_after: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
     reference_code: Mapped[str] = mapped_column(String(100), nullable=False, default="")
     actor_role: Mapped[str] = mapped_column(String(64), nullable=False, default="Manager")
     note: Mapped[str] = mapped_column(String(255), nullable=False, default="")

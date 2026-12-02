@@ -125,6 +125,7 @@ export const api = {
     yieldPercent: number;
     currentStock: number;
     minStockAlert: number;
+    shelfLifeDays?: number;
     supplier: string;
   }): Promise<Ingredient> => {
     const res = await request<{ data: Ingredient }>("/api/ingredients", {
@@ -320,14 +321,16 @@ export const api = {
   },
   voidOrder: async (
     orderId: string,
-    reason: string
+    reason: string,
+    restoreStock = true
   ): Promise<{
     data: OrderRecord;
     restoredItems: VoidOrderRestoredItem[];
+    stockRestored?: boolean;
   }> => {
     return request(`/api/orders/${encodeURIComponent(orderId)}/void`, {
       method: "POST",
-      body: JSON.stringify({ reason }),
+      body: JSON.stringify({ reason, restoreStock }),
     });
   },
 

@@ -22,7 +22,7 @@ import { formatCurrency, formatPercent, formatThaiTime } from "@/lib/formatters"
 import type { OrderRecord } from "@/types";
 
 export default function SalesHistoryPage() {
-  const { stockSyncVersion, refreshCatalog, showToast } = useApp();
+  const { authVerified, role, stockSyncVersion, refreshCatalog, showToast } = useApp();
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [summary, setSummary] = useState({
     totalRevenue: 0,
@@ -59,8 +59,9 @@ export default function SalesHistoryPage() {
   }, []);
 
   useEffect(() => {
+    if (!authVerified || (role !== "manager" && role !== "cashier")) return;
     void loadOrders();
-  }, [loadOrders, stockSyncVersion]);
+  }, [authVerified, role, loadOrders, stockSyncVersion]);
 
   return (
     <AppShell>
@@ -279,9 +280,11 @@ export default function SalesHistoryPage() {
       <VoidOrderModal
         order={voidTarget}
         onClose={() => setVoidTarget(null)}
-        onSuccess={async (orderNum, restored) => {
+        onSuccess={async (orderNum, restored, stockRestored) => {
           showToast(
-            `ยกเลิกบิล #${orderNum} และคืนสต็อกวัตถุดิบ ${restored.length} รายการเรียบร้อย!`,
+            stockRestored
+              ? `ยกเลิกบิล #${orderNum} และคืนสต็อกวัตถุดิบ ${restored.length} รายการเรียบร้อย!`
+              : `ยกเลิกบิล #${orderNum} เรียบร้อยแล้ว (ไม่คืนสต็อกวัตถุดิบ)`,
             "success"
           );
           await Promise.all([loadOrders(), refreshCatalog()]);

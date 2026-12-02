@@ -19,7 +19,12 @@ class WebSocketManager:
         """Replace in-memory ticket cache with authoritative tickets loaded from the database."""
         self.active_tickets = {}
         for ticket in tickets:
-            key = str(ticket.get("orderNumber") or ticket.get("id") or "")
+            key = str(
+                ticket.get("orderId")
+                or ticket.get("orderNumber")
+                or ticket.get("id")
+                or ""
+            )
             if key:
                 self.active_tickets[key] = ticket
 
@@ -34,11 +39,12 @@ class WebSocketManager:
         if not order_data:
             return
         order_number = str(order_data.get("orderNumber") or order_data.get("id") or "")
-        if not order_number:
+        key = str(order_data.get("orderId") or order_number or "")
+        if not key:
             return
-        self.active_tickets[order_number] = {
+        self.active_tickets[key] = {
             **order_data,
-            "orderNumber": order_number,
+            "orderNumber": order_number or key,
             "status": str(order_data.get("status") or "COOKING").upper(),
             "createdAt": order_data.get("createdAt")
             or datetime.now(timezone.utc).isoformat(),
