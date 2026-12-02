@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
   Columns2,
+  Lock,
   Monitor,
   ShoppingBag,
   Sparkles,
@@ -15,6 +16,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { ManagerPinModal } from "@/components/ManagerPinModal";
 import { useApp } from "@/context/AppContext";
 import { playKitchenChime } from "@/lib/formatters";
 import type { KdsTicket } from "@/types";
@@ -23,6 +25,8 @@ type DisplayMode = "CUSTOMER" | "RUNNER" | "HYBRID";
 
 export default function BigScreenDisplayPage() {
   const {
+    role,
+    authVerified,
     tickets,
     wsStatus,
     updateTicketStatus,
@@ -32,6 +36,9 @@ export default function BigScreenDisplayPage() {
   } = useApp();
   const [mode, setMode] = useState<DisplayMode>("HYBRID");
   const [clock, setClock] = useState("");
+  const [pendingServeTicket, setPendingServeTicket] = useState<KdsTicket | null>(null);
+  const canMarkServed =
+    authVerified && (role === "manager" || role === "kitchen");
 
   useEffect(() => {
     const updateClock = () => {
@@ -143,14 +150,30 @@ export default function BigScreenDisplayPage() {
                   </ul>
                 </div>
                 <button
-                  onClick={() => {
-                    void updateTicketStatus(ticket.id, "SERVED", ticket.orderNumber);
-                    showToast(`เสิร์ฟ #${ticket.orderNumber} เรียบร้อย`, "success");
+                  onClick={async () => {
+                    if (!canMarkServed) {
+                      setPendingServeTicket(ticket);
+                      return;
+                    }
+                    const ok = await updateTicketStatus(
+                      ticket.id,
+                      "SERVED",
+                      ticket.orderNumber
+                    );
+                    if (ok) {
+                      showToast(`เสิร์ฟ #${ticket.orderNumber} เรียบร้อย`, "success");
+                    }
                   }}
                   className="w-full btn-primary py-2.5 text-sm"
                 >
-                  <CheckCircle2 className="h-4 w-4" />
-                  ยืนยันเสิร์ฟถึงโต๊ะแล้ว (Mark Served)
+                  {canMarkServed ? (
+                    <CheckCircle2 className="h-4 w-4" />
+                  ) : (
+                    <Lock className="h-4 w-4" />
+                  )}
+                  {canMarkServed
+                    ? "ยืนยันเสิร์ฟถึงโต๊ะแล้ว (Mark Served)"
+                    : "ยืนยัน PIN พนักงานครัวเพื่อเสิร์ฟ"}
                 </button>
               </div>
             ))}
@@ -326,6 +349,25 @@ export default function BigScreenDisplayPage() {
           </div>
         )}
       </div>
+
+      <ManagerPinModal
+        open={pendingServeTicket !== null}
+        targetRole="kitchen"
+        onClose={() => setPendingServeTicket(null)}
+        onSuccess={async () => {
+          const target = pendingServeTicket;
+          setPendingServeTicket(null);
+          if (!target) return;
+          const ok = await updateTicketStatus(
+            target.id,
+            "SERVED",
+            target.orderNumber
+          );
+          if (ok) {
+            showToast(`ยืนยันสิทธิ์ครัวและเสิร์ฟ #${target.orderNumber} เรียบร้อย`, "success");
+          }
+        }}
+      />
     </div>
   );
 }

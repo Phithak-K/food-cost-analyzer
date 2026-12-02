@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Delete, ShieldCheck, Sparkles, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Delete, ShieldCheck, X } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { ROLE_META, type UserRole } from "@/types";
 
@@ -9,7 +9,7 @@ interface Props {
   open: boolean;
   targetRole?: UserRole;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (authenticatedRole: UserRole) => void;
 }
 
 export function ManagerPinModal({
@@ -20,36 +20,69 @@ export function ManagerPinModal({
 }: Props) {
   const { authenticateRole } = useApp();
   const [pin, setPin] = useState("");
-  const [error, setError] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
 
-  if (!open) return null;
   const meta = ROLE_META[targetRole];
 
-  const verifyPinWithBackend = async (code: string) => {
-    setVerifying(true);
-    const ok = await authenticateRole(targetRole, code);
-    setVerifying(false);
-    if (ok) {
+  useEffect(() => {
+    if (open) {
       setPin("");
-      setError(false);
-      onSuccess();
-    } else {
-      setError(true);
-      setTimeout(() => setPin(""), 420);
+      setErrorMsg(null);
+      setVerifying(false);
     }
-  };
+  }, [open, targetRole]);
 
-  const handleDigit = (d: string) => {
-    if (pin.length >= 4 || verifying) return;
-    const next = pin + d;
-    setPin(next);
-    setError(false);
+  const verifyPinWithBackend = useCallback(
+    async (code: string) => {
+      setVerifying(true);
+      const res = await authenticateRole(targetRole, code);
+      setVerifying(false);
+      if (res.ok) {
+        setPin("");
+        setErrorMsg(null);
+        onSuccess(targetRole);
+      } else {
+        setErrorMsg(res.error || "รหัส PIN ไม่ถูกต้อง กรุณาลองใหม่");
+        setTimeout(() => setPin(""), 420);
+      }
+    },
+    [authenticateRole, onSuccess, targetRole]
+  );
 
-    if (next.length === 4) {
-      void verifyPinWithBackend(next);
-    }
-  };
+  const handleDigit = useCallback(
+    (d: string) => {
+      if (verifying) return;
+      setPin((prev) => {
+        if (prev.length >= 4) return prev;
+        const next = prev + d;
+        setErrorMsg(null);
+        if (next.length === 4) {
+          void verifyPinWithBackend(next);
+        }
+        return next;
+      });
+    },
+    [verifying, verifyPinWithBackend]
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key >= "0" && e.key <= "9") {
+        handleDigit(e.key);
+      } else if (e.key === "Backspace") {
+        setPin((p) => p.slice(0, -1));
+        setErrorMsg(null);
+      } else if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, handleDigit, onClose]);
+
+  if (!open) return null;
 
   return (
     <div
@@ -58,13 +91,20 @@ export function ManagerPinModal({
     >
       <div
         className={`glass-panel w-full max-w-sm rounded-2xl p-6 shadow-2xl ${
-          error ? "animate-shake border-rose-500/60" : ""
+          errorMsg ? "animate-shake border-rose-500/60" : ""
         }`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+            <div
+              className="flex h-10 w-10 items-center justify-center rounded-xl border"
+              style={{
+                backgroundColor: `${meta.accentHex}18`,
+                borderColor: `${meta.accentHex}45`,
+                color: meta.accentHex,
+              }}
+            >
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
@@ -89,7 +129,7 @@ export function ManagerPinModal({
               key={idx}
               className={`h-4 w-4 rounded-full border transition-all ${
                 idx < pin.length
-                  ? error
+                  ? errorMsg
                     ? "bg-rose-500 border-rose-400 scale-110"
                     : "bg-emerald-400 border-emerald-300 shadow-glow scale-110"
                   : "bg-slate-800 border-white/15"
@@ -98,9 +138,15 @@ export function ManagerPinModal({
           ))}
         </div>
 
-        {error && (
+        {errorMsg && (
           <p className="text-center text-xs font-semibold text-rose-400 mb-3">
-            รหัส PIN ไม่ถูกต้อง (HTTP 401 จาก FastAPI — Demo PIN: {meta.pinCode})
+            {errorMsg}
+          </p>
+        )}
+
+        {verifying && (
+          <p className="text-center text-xs font-semibold text-emerald-300 mb-3">
+            กำลังตรวจสอบรหัส PIN กับ FastAPI...
           </p>
         )}
 
@@ -122,7 +168,7 @@ export function ManagerPinModal({
             disabled={verifying}
             onClick={() => {
               setPin("");
-              setError(false);
+              setErrorMsg(null);
             }}
             className="h-12 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-slate-400 hover:bg-white/10 hover:text-white transition"
           >
@@ -146,17 +192,9 @@ export function ManagerPinModal({
           </button>
         </div>
 
-        <button
-          type="button"
-          disabled={verifying}
-          onClick={() => void verifyPinWithBackend(meta.pinCode)}
-          className="mt-4 w-full btn-primary text-xs py-2.5"
-        >
-          <Sparkles className="h-4 w-4" />
-          {verifying
-            ? "กำลังออก JWT Token..."
-            : `Demo Login ด้วย JWT (รหัส ${meta.pinCode})`}
-        </button>
+        <p className="mt-4 text-center text-[11px] text-slate-500">
+          กรอกรหัสผ่าน 4 หลักเพื่อออก Token สิทธิ์ {meta.shortLabel}
+        </p>
       </div>
     </div>
   );

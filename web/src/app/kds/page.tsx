@@ -247,16 +247,18 @@ export default function KdsPage() {
                           เสิร์ฟถึงโต๊ะแล้ว (Completed)
                         </div>
                         <button
-                          onClick={() => {
-                            void updateTicketStatus(
+                          onClick={async () => {
+                            const ok = await updateTicketStatus(
                               ticket.id,
                               "COOKING",
                               ticket.orderNumber
                             );
-                            showToast(
-                              `ย้าย #${ticket.orderNumber} กลับไปทำครัวใหม่`,
-                              "info"
-                            );
+                            if (ok) {
+                              showToast(
+                                `ย้าย #${ticket.orderNumber} กลับไปทำครัวใหม่`,
+                                "info"
+                              );
+                            }
                           }}
                           className="rounded-xl border border-amber-500/50 p-2 text-amber-400 hover:bg-amber-500/15 transition"
                           title="ย้ายกลับไปทำครัว"
@@ -268,16 +270,18 @@ export default function KdsPage() {
                       <>
                         <button
                           disabled={isCooking}
-                          onClick={() => {
-                            void updateTicketStatus(
+                          onClick={async () => {
+                            const ok = await updateTicketStatus(
                               ticket.id,
                               "COOKING",
                               ticket.orderNumber
                             );
-                            showToast(
-                              `ออเดอร์ #${ticket.orderNumber} กำลังปรุงอาหาร`,
-                              "info"
-                            );
+                            if (ok) {
+                              showToast(
+                                `ออเดอร์ #${ticket.orderNumber} กำลังปรุงอาหาร`,
+                                "info"
+                              );
+                            }
                           }}
                           className={`flex-1 rounded-xl py-2 text-xs font-bold border transition ${
                             isCooking
@@ -290,16 +294,18 @@ export default function KdsPage() {
 
                         <button
                           disabled={!isCooking}
-                          onClick={() => {
-                            void updateTicketStatus(
+                          onClick={async () => {
+                            const ok = await updateTicketStatus(
                               ticket.id,
                               "READY",
                               ticket.orderNumber
                             );
-                            showToast(
-                              `ออเดอร์ #${ticket.orderNumber} ปรุงเสร็จพร้อมเสิร์ฟแล้ว!`,
-                              "success"
-                            );
+                            if (ok) {
+                              showToast(
+                                `ออเดอร์ #${ticket.orderNumber} ปรุงเสร็จพร้อมเสิร์ฟแล้ว!`,
+                                "success"
+                              );
+                            }
                           }}
                           className={`flex-1 rounded-xl py-2 text-xs font-bold transition ${
                             isCooking
@@ -312,16 +318,18 @@ export default function KdsPage() {
 
                         {isReady && (
                           <button
-                            onClick={() => {
-                              void updateTicketStatus(
+                            onClick={async () => {
+                              const ok = await updateTicketStatus(
                                 ticket.id,
                                 "SERVED",
                                 ticket.orderNumber
                               );
-                              showToast(
-                                `ออเดอร์ #${ticket.orderNumber} เสิร์ฟเรียบร้อยแล้ว!`,
-                                "success"
-                              );
+                              if (ok) {
+                                showToast(
+                                  `ออเดอร์ #${ticket.orderNumber} เสิร์ฟเรียบร้อยแล้ว!`,
+                                  "success"
+                                );
+                              }
                             }}
                             className="flex-1 rounded-xl bg-sky-400 py-2 text-xs font-extrabold text-[#0B0F19] hover:brightness-110 transition"
                           >

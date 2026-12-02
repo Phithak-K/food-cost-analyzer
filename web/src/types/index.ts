@@ -6,7 +6,6 @@ export interface RoleMeta {
   shortLabel: string;
   description: string;
   defaultRoute: string;
-  pinCode: string;
   accentHex: string;
 }
 
@@ -18,7 +17,6 @@ export const ROLE_META: Record<UserRole, RoleMeta> = {
     description:
       "เข้าถึงครบทุกระบบ: แดชบอร์ดเมทริกซ์, คลังวัตถุดิบ, สูตรอาหาร, Simulation, AI Forecast, POS, KDS",
     defaultRoute: "/dashboard",
-    pinCode: "1234",
     accentHex: "#10B981",
   },
   cashier: {
@@ -27,7 +25,6 @@ export const ROLE_META: Record<UserRole, RoleMeta> = {
     shortLabel: "Cashier",
     description: "หน้าร้านรับออเดอร์ (Quick POS), เช็กสต็อกหน้าร้าน และดูประวัติบิลขาย",
     defaultRoute: "/pos",
-    pinCode: "2222",
     accentHex: "#38BDF8",
   },
   kitchen: {
@@ -36,7 +33,6 @@ export const ROLE_META: Record<UserRole, RoleMeta> = {
     shortLabel: "Kitchen",
     description: "จอแสดงคิวอาหารในครัว (KDS) และคู่มือสเปกการตักปรุง (Portion Guide)",
     defaultRoute: "/kds",
-    pinCode: "3333",
     accentHex: "#F59E0B",
   },
 };

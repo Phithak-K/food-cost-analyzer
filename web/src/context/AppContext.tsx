@@ -15,14 +15,13 @@ import {
   WS_BASE_URL,
 } from "@/lib/api";
 import { playKitchenChime } from "@/lib/formatters";
-import {
-  ROLE_META,
-  type HealthStatus,
-  type Ingredient,
-  type KdsStatus,
-  type KdsTicket,
-  type Recipe,
-  type UserRole,
+import type {
+  HealthStatus,
+  Ingredient,
+  KdsStatus,
+  KdsTicket,
+  Recipe,
+  UserRole,
 } from "@/types";
 
 export interface ToastItem {
@@ -31,13 +30,17 @@ export interface ToastItem {
   tone: "success" | "info" | "warning" | "danger";
 }
 
+export interface AuthResult {
+  ok: boolean;
+  error?: string;
+}
+
 interface AppContextValue {
   role: UserRole;
   isAuthenticated: boolean;
   authVerified: boolean;
-  setRole: (role: UserRole) => void;
-  loginAsRole: (role: UserRole) => void;
-  authenticateRole: (role: UserRole, pin: string) => Promise<boolean>;
+  isAuthLoading: boolean;
+  authenticateRole: (role: UserRole, pin: string) => Promise<AuthResult>;
   logout: () => void;
 
   health: HealthStatus | null;
@@ -52,7 +55,7 @@ interface AppContextValue {
     ticketId: string,
     status: KdsStatus,
     orderNumber?: string
-  ) => Promise<void>;
+  ) => Promise<boolean>;
 
   toasts: ToastItem[];
   showToast: (message: string, tone?: ToastItem["tone"]) => void;
@@ -68,9 +71,10 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [role, setRoleState] = useState<UserRole>("manager");
+  const [role, setRoleState] = useState<UserRole>("cashier");
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [authVerified, setAuthVerified] = useState<boolean>(false);
+  const [isAuthLoading, setIsAuthLoading] = useState<boolean>(true);
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [wsStatus, setWsStatus] = useState<
     "connected" | "connecting" | "offline"
@@ -109,7 +113,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const authenticateRole = useCallback(
-    async (targetRole: UserRole, pin: string): Promise<boolean> => {
+    async (targetRole: UserRole, pin: string): Promise<AuthResult> => {
       try {
         const res = await api.login(targetRole, pin);
         setRoleState(res.user.role);
@@ -121,91 +125,63 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         } catch {
           // ignore storage errors
         }
-        return true;
-      } catch {
-        return false;
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : "รหัส PIN ไม่ถูกต้อง กรุณาลองใหม่",
+        };
       }
     },
     []
   );
 
-  // Restore role & verify/bootstrap JWT token on startup
+  // Strict JWT verification on startup — NO auto-login or demo bypass
   useEffect(() => {
     let active = true;
-    const bootstrapAuth = async () => {
-      let initialRole: UserRole = "manager";
-      try {
-        const savedRole = localStorage.getItem(
-          "menueng_role"
-        ) as UserRole | null;
-        const savedAuth = localStorage.getItem("menueng_auth");
-        if (savedRole && ["manager", "cashier", "kitchen"].includes(savedRole)) {
-          initialRole = savedRole;
-          if (active) setRoleState(savedRole);
-        }
-        if (savedAuth === "1" && active) {
-          setIsAuthenticated(true);
-        }
-      } catch {
-        // ignore storage errors
-      }
-
+    const verifyExistingSession = async () => {
       const existingToken = getAuthToken();
-      if (existingToken) {
-        try {
-          const user = await api.getMe();
-          if (active) {
-            setRoleState(user.role);
-            setAuthVerified(true);
-          }
-          return;
-        } catch {
-          clearAuthToken();
+      if (!existingToken) {
+        if (active) {
+          setIsAuthenticated(false);
+          setAuthVerified(false);
+          setIsAuthLoading(false);
         }
+        return;
       }
 
-      // Bootstrap signed demo JWT matching the active role so live demos work seamlessly
       try {
-        await api.login(initialRole, ROLE_META[initialRole].pinCode);
-        if (active) setAuthVerified(true);
+        const user = await api.getMe();
+        if (active) {
+          setRoleState(user.role);
+          setIsAuthenticated(true);
+          setAuthVerified(true);
+        }
       } catch {
-        if (active) setAuthVerified(false);
+        clearAuthToken();
+        try {
+          localStorage.removeItem("menueng_auth");
+          localStorage.removeItem("menueng_role");
+        } catch {
+          // ignore storage errors
+        }
+        if (active) {
+          setIsAuthenticated(false);
+          setAuthVerified(false);
+        }
+      } finally {
+        if (active) setIsAuthLoading(false);
       }
     };
 
-    void bootstrapAuth();
+    void verifyExistingSession();
     return () => {
       active = false;
     };
   }, []);
-
-  const setRole = useCallback(
-    (newRole: UserRole) => {
-      setRoleState(newRole);
-      try {
-        localStorage.setItem("menueng_role", newRole);
-      } catch {
-        // ignore storage errors
-      }
-      void authenticateRole(newRole, ROLE_META[newRole].pinCode);
-    },
-    [authenticateRole]
-  );
-
-  const loginAsRole = useCallback(
-    (newRole: UserRole) => {
-      setRoleState(newRole);
-      setIsAuthenticated(true);
-      try {
-        localStorage.setItem("menueng_role", newRole);
-        localStorage.setItem("menueng_auth", "1");
-      } catch {
-        // ignore storage errors
-      }
-      void authenticateRole(newRole, ROLE_META[newRole].pinCode);
-    },
-    [authenticateRole]
-  );
 
   const logout = useCallback(() => {
     setIsAuthenticated(false);
@@ -213,6 +189,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     clearAuthToken();
     try {
       localStorage.removeItem("menueng_auth");
+      localStorage.removeItem("menueng_role");
     } catch {
       // ignore storage errors
     }
@@ -365,29 +342,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const updateTicketStatus = useCallback(
-    async (ticketId: string, status: KdsStatus, orderNumber?: string) => {
-      setTickets((prev) =>
-        prev.map((t) =>
-          t.id === ticketId || (orderNumber && t.orderNumber === orderNumber)
-            ? { ...t, status }
-            : t
-        )
-      );
+    async (
+      ticketId: string,
+      status: KdsStatus,
+      orderNumber?: string
+    ): Promise<boolean> => {
       try {
         await api.updateKdsStatus(ticketId, status, orderNumber);
-      } catch {
-        if (wsRef.current?.readyState === WebSocket.OPEN) {
-          wsRef.current.send(
-            JSON.stringify({
-              event: "ORDER_STATUS_CHANGED",
-              token: getAuthToken(),
-              data: { id: ticketId, orderNumber, status },
-            })
-          );
-        }
+        setTickets((prev) =>
+          prev.map((t) =>
+            t.id === ticketId || (orderNumber && t.orderNumber === orderNumber)
+              ? { ...t, status }
+              : t
+          )
+        );
+        return true;
+      } catch (err) {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : "ไม่มีสิทธิ์อัปเดตสถานะครัว กรุณาเข้าสู่ระบบด้วยสิทธิ์ครัวหรือผู้จัดการ",
+          "danger"
+        );
+        return false;
       }
     },
-    []
+    [showToast]
   );
 
   return (
@@ -396,8 +376,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         role,
         isAuthenticated,
         authVerified,
-        setRole,
-        loginAsRole,
+        isAuthLoading,
         authenticateRole,
         logout,
         health,

@@ -12,12 +12,14 @@ import {
   History,
   LayoutDashboard,
   Lock,
+  LogOut,
   Menu,
   Monitor,
   Package,
   PlusCircle,
   Receipt,
   Repeat,
+  ShieldCheck,
   ShoppingCart,
   SlidersHorizontal,
   Sparkles,
@@ -57,7 +59,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const {
     role,
     authVerified,
-    setRole,
+    isAuthLoading,
+    logout,
     health,
     wsStatus,
     tickets,
@@ -66,24 +69,59 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   } = useApp();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [pinModalRoute, setPinModalRoute] = useState<string | null>(null);
+  const [pinChallenge, setPinChallenge] = useState<{
+    targetRole: UserRole;
+    destination: string;
+  } | null>(null);
   const [roleDropdownOpen, setRoleDropdownOpen] = useState(false);
 
   const roleMeta = ROLE_META[role];
   const activeKitchenCount = tickets.filter((t) => t.status !== "SERVED").length;
 
+  // Strict Auth Guard: block all protected routes until valid JWT is verified
   useEffect(() => {
+    if (isAuthLoading) return;
+    if (!authVerified) {
+      router.replace("/role-select");
+      return;
+    }
     if (!canRoleAccessRoute(role, pathname)) {
       router.replace(ROLE_META[role].defaultRoute);
     }
-  }, [role, pathname, router]);
+  }, [isAuthLoading, authVerified, role, pathname, router]);
+
+  if (isAuthLoading) {
+    return (
+      <div className="min-h-screen bg-[#0B0F19] flex flex-col items-center justify-center gap-3 text-slate-300">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-[#00F5A0] animate-pulse">
+          <ShieldCheck className="h-6 w-6" />
+        </div>
+        <p className="text-sm font-bold text-white">กำลังตรวจสอบสิทธิ์ JWT...</p>
+      </div>
+    );
+  }
+
+  if (!authVerified || !canRoleAccessRoute(role, pathname)) {
+    return null;
+  }
 
   const handleNavClick = (item: NavItem, e: React.MouseEvent) => {
     setMobileMenuOpen(false);
     if (!item.roles.includes(role)) {
       e.preventDefault();
-      setPinModalRoute(item.href);
+      const neededRole: UserRole = item.roles.includes("manager")
+        ? "manager"
+        : item.roles[0];
+      setPinChallenge({ targetRole: neededRole, destination: item.href });
     }
+  };
+
+  const handleLogout = () => {
+    setRoleDropdownOpen(false);
+    setMobileMenuOpen(false);
+    logout();
+    showToast("ออกจากระบบเรียบร้อยแล้ว", "info");
+    router.replace("/role-select");
   };
 
   const renderSidebarContent = () => (
@@ -214,17 +252,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {roleMeta.label}
               </p>
               <p className="text-[10px] text-slate-400 truncate">
-                {role === "manager" ? "Full Access" : "Restricted Role"}
+                {role === "manager" ? "Full Access • JWT" : "Restricted Role • JWT"}
               </p>
             </div>
           </div>
-          <Link
-            href="/role-select"
-            className="w-full flex items-center justify-center gap-1.5 rounded-lg bg-white/5 border border-white/10 py-1.5 text-xs font-semibold text-slate-200 hover:bg-emerald-500/15 hover:border-emerald-500/40 hover:text-[#00F5A0] transition"
-          >
-            <Repeat className="h-3.5 w-3.5" />
-            สลับบทบาท / หน้าแรก
-          </Link>
+          <div className="grid grid-cols-2 gap-1.5">
+            <Link
+              href="/role-select"
+              className="flex items-center justify-center gap-1 rounded-lg bg-white/5 border border-white/10 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-emerald-500/15 hover:border-emerald-500/40 hover:text-[#00F5A0] transition"
+            >
+              <Repeat className="h-3 w-3" />
+              สลับบทบาท
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex items-center justify-center gap-1 rounded-lg bg-rose-500/10 border border-rose-500/30 py-1.5 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20 transition"
+            >
+              <LogOut className="h-3 w-3" />
+              ออกระบบ
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -346,26 +394,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div className="absolute right-0 mt-2 w-56 rounded-xl glass-panel p-1.5 shadow-2xl z-40">
                   {(["manager", "cashier", "kitchen"] as UserRole[]).map((r) => {
                     const meta = ROLE_META[r];
+                    const isCurrent = role === r;
                     return (
                       <button
                         key={r}
                         onClick={() => {
                           setRoleDropdownOpen(false);
-                          if (r === "manager" && role !== "manager") {
-                            setPinModalRoute("/dashboard");
-                          } else {
-                            setRole(r);
-                            showToast(`เปลี่ยนบทบาทเป็น ${meta.label}`, "info");
-                            router.push(meta.defaultRoute);
-                          }
+                          if (isCurrent) return;
+                          // Always require PIN authentication when switching roles
+                          setPinChallenge({
+                            targetRole: r,
+                            destination: meta.defaultRoute,
+                          });
                         }}
                         className={`w-full flex items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                          role === r
+                          isCurrent
                             ? "bg-white/10 text-white"
                             : "text-slate-300 hover:bg-white/5"
                         }`}
                       >
-                        <span>{meta.label}</span>
+                        <span className="flex items-center gap-1.5">
+                          {!isCurrent && <Lock className="h-3 w-3 text-slate-500" />}
+                          {meta.label}
+                        </span>
                         <span
                           className="h-2.5 w-2.5 rounded-full"
                           style={{ backgroundColor: meta.accentHex }}
@@ -373,6 +424,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       </button>
                     );
                   })}
+                  <div className="my-1 border-t border-white/10" />
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/15 transition"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    ออกจากระบบ (Logout)
+                  </button>
                 </div>
               )}
             </div>
@@ -383,16 +443,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main className="flex-1 p-4 lg:p-6">{children}</main>
       </div>
 
-      {/* Manager PIN Unlock Modal */}
+      {/* Strict Role PIN Unlock Modal */}
       <ManagerPinModal
-        open={pinModalRoute !== null}
-        targetRole="manager"
-        onClose={() => setPinModalRoute(null)}
-        onSuccess={() => {
-          const dest = pinModalRoute || "/dashboard";
-          setPinModalRoute(null);
-          setRole("manager");
-          showToast("ปลดล็อกสิทธิ์ผู้จัดการ (Manager) เรียบร้อยแล้ว", "success");
+        open={pinChallenge !== null}
+        targetRole={pinChallenge?.targetRole || "manager"}
+        onClose={() => setPinChallenge(null)}
+        onSuccess={(authenticatedRole) => {
+          const dest =
+            pinChallenge?.destination || ROLE_META[authenticatedRole].defaultRoute;
+          setPinChallenge(null);
+          showToast(
+            `ยืนยันสิทธิ์ ${ROLE_META[authenticatedRole].label} (JWT) เรียบร้อย`,
+            "success"
+          );
           router.push(dest);
         }}
       />

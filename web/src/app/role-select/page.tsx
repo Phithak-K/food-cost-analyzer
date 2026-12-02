@@ -6,10 +6,10 @@ import { useRouter } from "next/navigation";
 import {
   ChefHat,
   Delete,
+  Lock,
   Monitor,
   ShieldCheck,
   ShoppingCart,
-  Sparkles,
   UtensilsCrossed,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
@@ -20,22 +20,24 @@ export default function RoleSelectPage() {
   const { authenticateRole, health, showToast } = useApp();
   const [selectedRole, setSelectedRole] = useState<UserRole>("manager");
   const [pin, setPin] = useState("");
-  const [hasError, setHasError] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
 
   const meta = ROLE_META[selectedRole];
 
   const completeLogin = useCallback(
-    async (roleToLogin: UserRole, pinCode?: string) => {
-      const code = pinCode ?? ROLE_META[roleToLogin].pinCode;
-      const ok = await authenticateRole(roleToLogin, code);
-      if (ok) {
+    async (roleToLogin: UserRole, pinCode: string) => {
+      setVerifying(true);
+      const res = await authenticateRole(roleToLogin, pinCode);
+      setVerifying(false);
+      if (res.ok) {
         showToast(
           `ยินดีต้อนรับ ${ROLE_META[roleToLogin].label} (JWT Verified)`,
           "success"
         );
         router.push(ROLE_META[roleToLogin].defaultRoute);
       } else {
-        setHasError(true);
+        setErrorMsg(res.error || "รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่");
         setTimeout(() => setPin(""), 420);
       }
     },
@@ -44,17 +46,18 @@ export default function RoleSelectPage() {
 
   const pressDigit = useCallback(
     (digit: string) => {
+      if (verifying) return;
       setPin((prev) => {
         if (prev.length >= 4) return prev;
         const next = prev + digit;
-        setHasError(false);
+        setErrorMsg(null);
         if (next.length === 4) {
           void completeLogin(selectedRole, next);
         }
         return next;
       });
     },
-    [completeLogin, selectedRole]
+    [completeLogin, selectedRole, verifying]
   );
 
   // Desktop keyboard numpad support
@@ -64,10 +67,10 @@ export default function RoleSelectPage() {
         pressDigit(e.key);
       } else if (e.key === "Backspace") {
         setPin((p) => p.slice(0, -1));
-        setHasError(false);
+        setErrorMsg(null);
       } else if (e.key === "Escape") {
         setPin("");
-        setHasError(false);
+        setErrorMsg(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -104,7 +107,7 @@ export default function RoleSelectPage() {
                       MenuEng Pro
                     </h1>
                     <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 text-[10px] font-extrabold text-[#00F5A0]">
-                      Next.js + FastAPI
+                      Next.js 16 + FastAPI
                     </span>
                   </div>
                   <p className="text-xs text-slate-400">
@@ -149,7 +152,7 @@ export default function RoleSelectPage() {
                       onClick={() => {
                         setSelectedRole(id);
                         setPin("");
-                        setHasError(false);
+                        setErrorMsg(null);
                       }}
                       className={`w-full text-left rounded-2xl p-4 border transition-all flex items-start gap-4 ${
                         active
@@ -178,8 +181,9 @@ export default function RoleSelectPage() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
                           <h2 className="text-sm font-bold text-white">{r.label}</h2>
-                          <span className="rounded-md bg-white/5 px-2 py-0.5 text-[10px] font-mono text-slate-400">
-                            PIN: {r.pinCode}
+                          <span className="inline-flex items-center gap-1 rounded-md bg-white/5 border border-white/10 px-2 py-0.5 text-[10px] font-semibold text-slate-400">
+                            <Lock className="h-2.5 w-2.5" />
+                            PIN Protected
                           </span>
                         </div>
                         <p className="text-xs text-slate-400 mt-1 leading-relaxed">
@@ -195,7 +199,7 @@ export default function RoleSelectPage() {
 
           <div className="mt-6 pt-5 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs text-slate-400">
-              ต้องการเปิดจอทีวีหน้าร้านหรือจุดส่งอาหาร?
+              ต้องการเปิดจอทีวีหน้าร้าน (Public Display)?
             </span>
             <Link
               href="/display"
@@ -207,10 +211,10 @@ export default function RoleSelectPage() {
           </div>
         </div>
 
-        {/* Right Panel: Interactive 4-Digit PIN Pad */}
+        {/* Right Panel: Strict 4-Digit JWT PIN Pad */}
         <div
           className={`lg:col-span-5 glass-panel rounded-3xl p-6 lg:p-8 flex flex-col justify-between ${
-            hasError ? "animate-shake border-rose-500/60" : ""
+            errorMsg ? "animate-shake border-rose-500/60" : ""
           }`}
         >
           <div>
@@ -229,11 +233,7 @@ export default function RoleSelectPage() {
                 กรอกรหัสผ่าน 4 หลัก
               </h2>
               <p className="text-xs text-slate-400 mt-1">
-                รองรับการกดตัวเลขบนคีย์บอร์ด (Demo PIN:{" "}
-                <span className="font-mono font-bold text-slate-200">
-                  {meta.pinCode}
-                </span>
-                )
+                ยืนยันตัวตนด้วย HS256 JWT (รองรับการพิมพ์ตัวเลขบนคีย์บอร์ด)
               </p>
             </div>
 
@@ -244,13 +244,13 @@ export default function RoleSelectPage() {
                   key={i}
                   className={`h-4 w-4 rounded-full border transition-all duration-150 ${
                     i < pin.length
-                      ? hasError
+                      ? errorMsg
                         ? "bg-rose-500 border-rose-400 scale-110"
                         : "scale-110"
                       : "bg-slate-800/80 border-white/15"
                   }`}
                   style={
-                    i < pin.length && !hasError
+                    i < pin.length && !errorMsg
                       ? {
                           backgroundColor: meta.accentHex,
                           borderColor: meta.accentHex,
@@ -262,9 +262,15 @@ export default function RoleSelectPage() {
               ))}
             </div>
 
-            {hasError && (
+            {errorMsg && (
               <p className="text-center text-xs font-semibold text-rose-400 mb-3">
-                รหัสผ่านไม่ถูกต้อง! ลองใช้รหัส {meta.pinCode}
+                {errorMsg}
+              </p>
+            )}
+
+            {verifying && (
+              <p className="text-center text-xs font-semibold text-emerald-300 mb-3">
+                กำลังตรวจสอบรหัส PIN และออก JWT Token...
               </p>
             )}
 
@@ -274,17 +280,19 @@ export default function RoleSelectPage() {
                 <button
                   key={d}
                   type="button"
+                  disabled={verifying}
                   onClick={() => pressDigit(d)}
-                  className="h-14 rounded-2xl bg-white/[0.04] border border-white/10 text-xl font-bold text-white hover:bg-white/10 hover:border-emerald-500/40 active:scale-95 transition"
+                  className="h-14 rounded-2xl bg-white/[0.04] border border-white/10 text-xl font-bold text-white hover:bg-white/10 hover:border-emerald-500/40 active:scale-95 transition disabled:opacity-50"
                 >
                   {d}
                 </button>
               ))}
               <button
                 type="button"
+                disabled={verifying}
                 onClick={() => {
                   setPin("");
-                  setHasError(false);
+                  setErrorMsg(null);
                 }}
                 className="h-14 rounded-2xl bg-white/[0.04] border border-white/10 text-xs font-bold text-slate-400 hover:bg-white/10 hover:text-white transition"
               >
@@ -292,16 +300,18 @@ export default function RoleSelectPage() {
               </button>
               <button
                 type="button"
+                disabled={verifying}
                 onClick={() => pressDigit("0")}
-                className="h-14 rounded-2xl bg-white/[0.04] border border-white/10 text-xl font-bold text-white hover:bg-white/10 hover:border-emerald-500/40 active:scale-95 transition"
+                className="h-14 rounded-2xl bg-white/[0.04] border border-white/10 text-xl font-bold text-white hover:bg-white/10 hover:border-emerald-500/40 active:scale-95 transition disabled:opacity-50"
               >
                 0
               </button>
               <button
                 type="button"
+                disabled={verifying}
                 onClick={() => {
                   setPin((p) => p.slice(0, -1));
-                  setHasError(false);
+                  setErrorMsg(null);
                 }}
                 className="h-14 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center justify-center text-slate-300 hover:bg-white/10 transition"
                 aria-label="ลบตัวเลข"
@@ -311,14 +321,9 @@ export default function RoleSelectPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void completeLogin(selectedRole)}
-            className="mt-6 w-full btn-primary py-3 text-sm"
-          >
-            <Sparkles className="h-4 w-4" />
-            เข้าสู่ระบบทันที ({meta.shortLabel} Quick Login)
-          </button>
+          <div className="mt-6 rounded-2xl bg-white/[0.03] border border-white/[0.07] px-4 py-3 text-center text-[11px] text-slate-400">
+            ระบบป้องกันการเดารหัส (Rate Limit 5 ครั้ง/นาที) • ล็อกสิทธิ์ทุกหน้าด้วย JWT
+          </div>
         </div>
       </div>
     </div>
