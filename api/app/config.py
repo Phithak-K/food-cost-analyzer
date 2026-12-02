@@ -1,5 +1,8 @@
+from datetime import datetime, timedelta, timezone, tzinfo
 import os
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -8,10 +11,20 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_SQLITE_PATH = BASE_DIR / "menueng_local.db"
 
 
+def _resolve_business_tz(tz_name: str, fallback_offset_hours: float = 7.0) -> tzinfo:
+    try:
+        return ZoneInfo(tz_name)
+    except (ZoneInfoNotFoundError, KeyError, ValueError):
+        return timezone(timedelta(hours=fallback_offset_hours))
+
+
 class Settings:
     APP_NAME: str = "MenuEng Pro — FastAPI Analytics & POS Engine"
     APP_VERSION: str = "2.0.0"
     PORT: int = int(os.getenv("PORT", "8000"))
+    APP_TIMEZONE: str = os.getenv("APP_TIMEZONE", "Asia/Bangkok")
+    APP_TZ_OFFSET_HOURS: float = float(os.getenv("APP_TZ_OFFSET_HOURS", "7"))
+    BUSINESS_TZ: tzinfo = _resolve_business_tz(APP_TIMEZONE, APP_TZ_OFFSET_HOURS)
     DATABASE_URL: str = os.getenv(
         "DATABASE_URL",
         "postgresql+psycopg://dev_user:dev_password@localhost:5434/menueng_v2_db",
@@ -40,3 +53,8 @@ class Settings:
 
 
 settings = Settings()
+
+
+def business_now() -> datetime:
+    """Returns current timestamp converted to the configured restaurant business timezone (default Asia/Bangkok UTC+7)."""
+    return datetime.now(timezone.utc).astimezone(settings.BUSINESS_TZ)

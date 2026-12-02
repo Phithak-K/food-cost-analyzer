@@ -5,6 +5,7 @@ import uuid
 
 from sqlalchemy.orm import Session, joinedload
 
+from app.config import business_now
 from app.models import Ingredient, Order, OrderItem, Recipe, SalesLog, StockMovement
 from app.schemas import CreateOrderInput
 from app.utils.unit_converter import UnitConverter
@@ -354,11 +355,11 @@ class OrdersService:
         cls._validate_stock_sufficiency(db, ingredient_consumption)
 
         try:
-            now_utc = datetime.now(timezone.utc)
+            now_local = business_now()
             if payload.orderNumber and payload.orderNumber.strip():
                 order_number = payload.orderNumber.strip()
             else:
-                date_tag = now_utc.strftime("%y%m%d")
+                date_tag = now_local.strftime("%y%m%d")
                 order_number = f"ORD-{date_tag}-{uuid.uuid4().hex[:5].upper()}"
                 while (
                     db.query(Order.id)

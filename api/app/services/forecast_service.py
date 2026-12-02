@@ -4,6 +4,7 @@ from typing import Any
 import numpy as np
 from sqlalchemy.orm import Session, joinedload
 
+from app.config import business_now, settings
 from app.models import Ingredient, Order, Recipe, RecipeIngredient
 from app.utils.unit_converter import IncompatibleUnitError, UnitConverter
 
@@ -309,10 +310,11 @@ class ForecastService:
 
     @classmethod
     def get_demand_and_waste_forecast(cls, db: Session) -> dict[str, Any]:
-        now = datetime.now(timezone.utc)
+        now_utc = datetime.now(timezone.utc)
+        now_local = business_now()
         basis_days = 14
-        cutoff = now - timedelta(days=basis_days)
-        start_weekday = now.weekday()
+        cutoff = now_utc - timedelta(days=basis_days)
+        start_weekday = now_local.weekday()
 
         ingredients = (
             db.query(Ingredient)
@@ -333,16 +335,17 @@ class ForecastService:
         )
 
         recipe_order_sales_14d: dict[str, int] = {}
-        # Per-recipe daily bucket over last 7 days (index 0 = 6 days ago, index 6 = today)
+        # Per-recipe daily bucket over last 7 business days in restaurant timezone (index 0 = 6 days ago, index 6 = today)
         recipe_daily_7d: dict[str, list[int]] = {}
-        today_utc = now.date()
+        today_local = now_local.date()
 
         for o in recent_orders:
             o_dt = o.created_at
             if o_dt is not None:
                 if o_dt.tzinfo is None:
                     o_dt = o_dt.replace(tzinfo=timezone.utc)
-                days_ago = (today_utc - o_dt.date()).days
+                order_local_date = o_dt.astimezone(settings.BUSINESS_TZ).date()
+                days_ago = (today_local - order_local_date).days
             else:
                 days_ago = 0
             for it in o.items:
@@ -446,6 +449,6 @@ class ForecastService:
             "suggestedOrderTotalValue": round(suggested_order_total, 2),
             "forecastBasisDays": basis_days,
             "totalOrdersAnalyzed": len(recent_orders),
-            "generatedAt": now.isoformat(),
+            "generatedAt": now_local.isoformat(),
             "items": items,
         }

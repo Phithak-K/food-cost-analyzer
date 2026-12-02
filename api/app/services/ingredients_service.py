@@ -5,6 +5,7 @@ from typing import Any
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
+from app.config import business_now
 from app.models import Ingredient, RecipeIngredient, StockMovement
 from app.schemas import (
     IngredientCreate,
@@ -417,7 +418,8 @@ class IngredientsService:
                 }
             )
 
-        date_stamp = datetime.now(timezone.utc).strftime("%y%m%d")
+        now_local = business_now()
+        date_stamp = now_local.strftime("%y%m%d")
         purchase_orders: list[dict[str, Any]] = []
         for idx, supplier in enumerate(sorted(grouped.keys()), start=1):
             po_items = sorted(
@@ -440,7 +442,7 @@ class IngredientsService:
 
         purchase_orders.sort(key=lambda po: (-po["criticalCount"], -po["estimatedTotalCost"]))
         return {
-            "generatedAt": datetime.now(timezone.utc).isoformat(),
+            "generatedAt": now_local.isoformat(),
             "supplierCount": len(purchase_orders),
             "totalItems": sum(po["itemCount"] for po in purchase_orders),
             "grandTotalCost": round(

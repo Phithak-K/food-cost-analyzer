@@ -1106,9 +1106,22 @@ def test_forecast_shelf_life_accuracy_perishable_po_cap_and_numpy_trend(client: 
         # Must NOT over-order 9.9 kg of 4-day shelf-life Foie Gras!
         assert all_po_items["ing_32"]["suggestedQty"] <= foie["dailyConsumption"] * 4.5
 
-    # 5. Dynamic weekday labels start from today's UTC weekday
-    expected_first_day = DAY_LABELS_TH[datetime.now(timezone.utc).weekday()]
+    # 5. Dynamic weekday labels start from today's Thailand business weekday (Asia/Bangkok UTC+7)
+    from app.config import business_now, settings
+
+    expected_first_day = DAY_LABELS_TH[business_now().weekday()]
     assert truffle["projected7DayLabels"][0] == expected_first_day
+
+    # Verify midnight rollover in Thailand (UTC+7): 2026-12-02 18:00 UTC == 2026-12-03 01:00+07:00 (Thursday พฤ.)
+    utc_late_wed = datetime(2026, 12, 2, 18, 0, tzinfo=timezone.utc)
+    bkk_early_thu = utc_late_wed.astimezone(settings.BUSINESS_TZ)
+    assert bkk_early_thu.date().isoformat() == "2026-12-03"
+    assert ForecastService.get_dynamic_weekday_labels(bkk_early_thu.weekday())[0] == "พฤ."
+
+    # Order number and Auto-PO date prefix align with Thailand business date
+    today_tag = business_now().strftime("%y%m%d")
+    if auto_po["purchaseOrders"]:
+        assert auto_po["purchaseOrders"][0]["poNumber"].startswith(f"PO-{today_tag}-")
 
     # 6. Real NumPy polyfit trend responds to upward vs downward 7-day order series (not row index)
     up_trend = ForecastService.project_7day_demand_numpy(
