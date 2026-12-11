@@ -279,7 +279,7 @@ export function QuickCommandPalette({
         </div>
 
         {/* Keyboard Hints Footer */}
-        <div className="px-4 py-2.5 border-t border-[#B19EEF]/[0.12] bg-[#060010]/60 flex items-center justify-between text-[11px] text-slate-400">
+        <div className="px-4 py-2.5 border-t border-white/10 bg-white/[0.03] flex items-center justify-between text-[11px] text-slate-400">
           <div className="flex items-center gap-3">
             <span>
               <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-slate-200">

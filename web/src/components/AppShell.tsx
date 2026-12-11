@@ -14,6 +14,7 @@ import {
   LogOut,
   Menu,
   Monitor,
+  Moon,
   Package,
   PanelLeftClose,
   PanelLeftOpen,
@@ -25,6 +26,7 @@ import {
   ShoppingCart,
   SlidersHorizontal,
   Sparkles,
+  Sun,
   UtensilsCrossed,
   X,
 } from "lucide-react";
@@ -36,7 +38,7 @@ import {
   QuickCommandPalette,
   type PaletteNavRoute,
 } from "./QuickCommandPalette";
-import { AuroraBackground, ShinyText } from "./reactbits";
+import { AuroraBackground } from "./reactbits";
 
 interface NavGroup {
   id: string;
@@ -159,6 +161,7 @@ const NAV_GROUPS: NavGroup[] = [
 
 const ALL_NAV_ROUTES: PaletteNavRoute[] = NAV_GROUPS.flatMap((g) => g.items);
 const SIDEBAR_STORAGE_KEY = "menueng_sidebar_collapsed";
+const THEME_STORAGE_KEY = "menueng_theme";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -178,6 +181,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [commandOpen, setCommandOpen] = useState(false);
   const [pinChallenge, setPinChallenge] = useState<{
     targetRole: UserRole;
@@ -215,15 +219,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     [ingredients]
   );
 
-  // Restore sidebar rail preference on mount
+  // Restore sidebar rail & theme preference on mount
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
       if (saved === "1") setSidebarCollapsed(true);
+      const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
+      if (savedTheme === "light") {
+        setTheme("light");
+        document.documentElement.classList.add("light");
+        document.documentElement.classList.remove("dark");
+      } else {
+        setTheme("dark");
+        document.documentElement.classList.add("dark");
+        document.documentElement.classList.remove("light");
+      }
     } catch {
       // Ignore storage restrictions
     }
   }, []);
+
+  const toggleTheme = () => {
+    setTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage restrictions
+      }
+      if (next === "light") {
+        document.documentElement.classList.add("light");
+        document.documentElement.classList.remove("dark");
+      } else {
+        document.documentElement.classList.add("dark");
+        document.documentElement.classList.remove("light");
+      }
+      return next;
+    });
+  };
 
   const toggleSidebarCollapsed = () => {
     setSidebarCollapsed((prev) => {
@@ -280,10 +313,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="relative z-10 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#5227FF]/30 to-[#00F5A0]/20 border border-[#B19EEF]/40 text-[#B19EEF] shadow-glow-purple animate-pulse">
           <ShieldCheck className="h-7 w-7" />
         </div>
-        <ShinyText
-          text="กำลังตรวจสอบสิทธิ์ JWT..."
-          className="relative z-10 text-sm font-bold"
-        />
+        <p className="relative z-10 text-sm font-bold text-slate-200">
+          กำลังตรวจสอบสิทธิ์ JWT...
+        </p>
       </div>
     );
   }
@@ -320,7 +352,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }`}
       >
         <div className="flex items-center gap-3 min-w-0">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#5227FF] via-violet-500 to-[#00F5A0] text-white shadow-[0_0_24px_-2px_rgba(82,39,255,0.65)]">
+          <div
+            data-on-accent="true"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm"
+          >
             <UtensilsCrossed className="h-5 w-5 stroke-[2.4]" />
           </div>
           {!collapsed && (
@@ -329,8 +364,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <h1 className="text-sm font-extrabold tracking-tight text-white truncate">
                   MenuEng Pro
                 </h1>
-                <span className="rounded-md bg-[#5227FF]/25 border border-[#B19EEF]/35 px-1.5 py-0.5 text-[9px] font-extrabold">
-                  <ShinyText text="v2" speed={3.5} />
+                <span className="rounded-md bg-emerald-500/20 border border-emerald-500/35 px-1.5 py-0.5 text-[9px] font-extrabold text-emerald-300">
+                  PRO
                 </span>
               </div>
               <p className="text-[10.5px] text-[#B19EEF]/70 truncate">
@@ -417,16 +452,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         : "justify-between px-3 py-2 text-[13px] font-semibold"
                     } ${
                       isActive
-                        ? "bg-gradient-to-r from-[#5227FF]/28 via-violet-500/14 to-[#00F5A0]/[0.06] text-white border border-[#B19EEF]/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_0_20px_-6px_rgba(82,39,255,0.55)]"
+                        ? "app-nav-active bg-emerald-500/15 text-white border border-emerald-500/40"
                         : isLocked
-                        ? "text-slate-600 hover:bg-[#B19EEF]/[0.04] border border-transparent"
-                        : "text-slate-300 hover:bg-[#B19EEF]/[0.08] hover:text-white border border-transparent hover:border-[#B19EEF]/15"
+                        ? "text-slate-500 hover:bg-white/[0.04] border border-transparent"
+                        : "text-slate-300 hover:bg-white/[0.06] hover:text-white border border-transparent"
                     }`}
                   >
                     {isActive && (
                       <span
                         aria-hidden="true"
-                        className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-gradient-to-b from-[#B19EEF] via-[#5227FF] to-[#00F5A0]"
+                        className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-emerald-500"
                       />
                     )}
 
@@ -573,12 +608,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const CurrentIcon = currentNavRoute?.icon;
 
   return (
-    <div className="relative flex h-screen overflow-hidden bg-[#060010]">
+    <div className="app-workspace relative flex h-screen overflow-hidden bg-[#090910]">
       <AuroraBackground variant="subtle" />
 
       {/* Desktop Collapsible Sidebar — locked full height */}
       <aside
-        className={`relative z-20 hidden lg:flex lg:flex-col shrink-0 bg-[#090415]/94 backdrop-blur-md border-r border-[#B19EEF]/[0.13] h-full overflow-hidden transition-[width] duration-200 ease-out ${
+        className={`app-sidebar relative z-20 hidden lg:flex lg:flex-col shrink-0 bg-[#0D0D16]/95 backdrop-blur-md border-r border-slate-800 h-full overflow-hidden transition-[width] duration-200 ease-out ${
           sidebarCollapsed ? "w-[74px]" : "w-64"
         }`}
       >
@@ -592,7 +627,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onClick={() => setMobileMenuOpen(false)}
         >
           <aside
-            className="w-72 h-full bg-[#090415]/95 border-r border-[#B19EEF]/20 relative"
+            className="app-sidebar w-72 h-full bg-[#0D0D16] border-r border-slate-800 relative"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -610,7 +645,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content Wrapper — header locked at top, body scrolls cleanly */}
       <div className="relative z-10 flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         {/* Context-Aware Top Bar */}
-        <header className="shrink-0 z-30 flex h-14 items-center justify-between gap-3 bg-[#090415]/88 backdrop-blur-md border-b border-[#B19EEF]/[0.12] px-4 lg:px-6">
+        <header className="app-topbar shrink-0 z-30 flex h-14 items-center justify-between gap-3 bg-[#0D0D16]/90 backdrop-blur-md border-b border-slate-800 px-4 lg:px-6">
           <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setMobileMenuOpen(true)}
@@ -638,6 +673,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-2.5 justify-end">
+            {/* High-Contrast Light / Dark Mode Switcher */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.06] border border-white/15 px-2.5 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/[0.12] hover:text-white transition"
+              title={
+                theme === "dark"
+                  ? "สลับเป็นโหมดสว่างคอนทราสต์สูง (เหมาะสำหรับหน้าร้าน/ครัวไฟสว่าง)"
+                  : "สลับกลับเป็นโหมดมืด"
+              }
+              aria-label="สลับโหมดสีหน้าจอ"
+            >
+              {theme === "dark" ? (
+                <>
+                  <Sun className="h-3.5 w-3.5 text-amber-400" />
+                  <span className="hidden md:inline">โหมดสว่าง</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="h-3.5 w-3.5 text-indigo-600" />
+                  <span className="hidden md:inline">โหมดมืด</span>
+                </>
+              )}
+            </button>
+
             {/* Quick Search Command Trigger (Ctrl+K) */}
             <button
               type="button"

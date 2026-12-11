@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { LogWasteModal } from "@/components/LogWasteModal";
-import { BlurText, CountUp, SpotlightCard } from "@/components/reactbits";
+import { SpotlightCard } from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import { formatNumber, formatStockQty, formatThaiDateTime } from "@/lib/formatters";
@@ -208,12 +208,11 @@ export default function StockMovementsPage() {
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-[#00F5A0]">
                 <History className="h-5 w-5" />
               </div>
-              <BlurText
-                text="ประวัติเข้า-ออกคลังสินค้า (Stock Audit Ledger)"
-                className="text-2xl font-black text-white tracking-tight"
-              />
+              <h1 className="text-2xl font-black text-white tracking-tight">
+                ประวัติเข้า-ออกคลังสินค้า (Stock Audit Ledger)
+              </h1>
             </div>
-            <p className="text-xs text-[#B19EEF]/75 mt-1">
+            <p className="text-xs text-slate-400 mt-1">
               บันทึกความเคลื่อนไหวทุก Transaction แบบอัตโนมัติในฐานข้อมูล
               ทั้งการรับเข้า (RESTOCK), ตัดสต็อก BOM + Yield จาก POS, ปรับยอด และบันทึกของเสีย (WASTE)
             </p>
@@ -255,8 +254,8 @@ export default function StockMovementsPage() {
               <span>รายการเคลื่อนไหวทั้งหมด</span>
               <History className="h-4 w-4 text-[#B19EEF]" />
             </div>
-            <p className="mt-2.5 text-2xl font-black text-white">
-              <CountUp to={summary.totalMovements} />
+            <p className="mt-2.5 text-2xl font-black text-white tabular-nums">
+              {formatNumber(summary.totalMovements)}
             </p>
             <p className="text-[11px] text-slate-500 mt-1">
               Audit Trail ล่าสุดในระบบคลัง
@@ -271,8 +270,8 @@ export default function StockMovementsPage() {
               <span>รับเข้า / เติมสต็อก (RESTOCK)</span>
               <ArrowDownLeft className="h-4 w-4 text-[#00F5A0]" />
             </div>
-            <p className="mt-2.5 text-2xl font-black text-[#00F5A0]">
-              +<CountUp to={summary.restockCount} />
+            <p className="mt-2.5 text-2xl font-black text-[#00F5A0] tabular-nums">
+              +{formatNumber(summary.restockCount)}
             </p>
             <p className="text-[11px] text-emerald-400/80 mt-1">
               ครั้งที่มีการเติมวัตถุดิบเข้าคลัง
@@ -287,8 +286,8 @@ export default function StockMovementsPage() {
               <span>ตัดสต็อกอัตโนมัติ (POS BOM)</span>
               <ShoppingBag className="h-4 w-4 text-sky-400" />
             </div>
-            <p className="mt-2.5 text-2xl font-black text-sky-300">
-              <CountUp to={summary.orderDeductCount} />
+            <p className="mt-2.5 text-2xl font-black text-sky-300 tabular-nums">
+              {formatNumber(summary.orderDeductCount)}
             </p>
             <p className="text-[11px] text-sky-400/80 mt-1">
               หักยอดตามสูตรจริงแบบ Atomic
@@ -304,8 +303,8 @@ export default function StockMovementsPage() {
               <Flame className="h-4 w-4 text-rose-400" />
             </div>
             <div className="mt-2.5 flex items-baseline gap-2.5">
-              <span className="text-2xl font-black text-rose-300">
-                <CountUp to={summary.wasteCount} />
+              <span className="text-2xl font-black text-rose-300 tabular-nums">
+                {formatNumber(summary.wasteCount)}
               </span>
               <span className="text-xs font-semibold text-amber-300">
                 • ปรับยอด/ตั้งต้น {formatNumber(summary.adjustmentCount)}

@@ -3,7 +3,6 @@ import "./globals.css";
 import { AppProvider } from "@/context/AppContext";
 import { ToastHost } from "@/components/ToastHost";
 import { BusinessGlossaryModal } from "@/components/BusinessGlossaryModal";
-import { ClickSpark } from "@/components/reactbits";
 
 export const metadata: Metadata = {
   title: "MenuEng Pro — Next.js + FastAPI Food Cost & Menu Engineering",
@@ -11,14 +10,17 @@ export const metadata: Metadata = {
     "Modern Restaurant Menu Engineering, Live Food Costing, Quick POS, Real-Time KDS, Big Screen TV Display, and Python NumPy AI Demand Forecast.",
 };
 
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('menueng_theme');var el=document.documentElement;if(t==='light'){el.classList.add('light');el.classList.remove('dark');}else{el.classList.add('dark');el.classList.remove('light');}}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="th" className="dark">
+    <html lang="th" className="dark" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           rel="preconnect"
@@ -30,13 +32,11 @@ export default function RootLayout({
           href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Prompt:wght@400;500;600;700;800&display=swap"
         />
       </head>
-      <body className="font-sans antialiased bg-[#060010] text-slate-50 selection:bg-violet-500/35 selection:text-violet-100">
+      <body className="font-sans antialiased bg-[#060010] text-slate-50 selection:bg-emerald-500/30 selection:text-emerald-100">
         <AppProvider>
-          <ClickSpark>
-            {children}
-            <ToastHost />
-            <BusinessGlossaryModal />
-          </ClickSpark>
+          {children}
+          <ToastHost />
+          <BusinessGlossaryModal />
         </AppProvider>
       </body>
     </html>

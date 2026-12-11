@@ -29,12 +29,7 @@ import {
   Percent,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import {
-  BlurText,
-  CountUp,
-  SpotlightCard,
-  StarBorder,
-} from "@/components/reactbits";
+import { SpotlightCard } from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import { formatCurrency, formatNumber, formatPercent } from "@/lib/formatters";
@@ -141,11 +136,10 @@ export default function DashboardPage() {
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <BlurText
-              text="ภาพรวมธุรกิจ & Menu Engineering Matrix"
-              className="text-2xl font-black text-white tracking-tight"
-            />
-            <p className="text-xs text-[#B19EEF]/75 mt-1">
+            <h1 className="text-2xl font-black text-white tracking-tight">
+              ภาพรวมธุรกิจ & Menu Engineering Matrix
+            </h1>
+            <p className="text-xs text-slate-400 mt-1">
               วิเคราะห์ความสามารถในการทำกำไรตามหลัก Kasavana & Smith (70% Rule & Weighted Avg CM) คำนวณสดจาก Python FastAPI
             </p>
           </div>
@@ -154,10 +148,10 @@ export default function DashboardPage() {
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
               รีเฟรชข้อมูล
             </button>
-            <StarBorder onClick={exportCsv} color="#B19EEF">
-              <Download className="h-4 w-4 text-[#00F5A0]" />
+            <button onClick={exportCsv} className="btn-primary text-xs">
+              <Download className="h-4 w-4" />
               Export CSV Report
-            </StarBorder>
+            </button>
           </div>
         </div>
 
@@ -176,8 +170,8 @@ export default function DashboardPage() {
                 <Wallet className="h-4 w-4" />
               </div>
             </div>
-            <p className="mt-3 text-2xl font-black text-white">
-              {matrix ? <CountUp to={matrix.totalRevenue} prefix="฿" /> : "—"}
+            <p className="mt-3 text-2xl font-black text-white tabular-nums">
+              {matrix ? formatCurrency(matrix.totalRevenue) : "—"}
             </p>
             <p className="mt-1 text-[11px] text-[#00F5A0] font-semibold">
               จากทั้งหมด {matrix?.items.length ?? 0} เมนูในระบบ
@@ -197,12 +191,8 @@ export default function DashboardPage() {
                 <TrendingUp className="h-4 w-4" />
               </div>
             </div>
-            <p className="mt-3 text-2xl font-black text-[#00F5A0]">
-              {matrix ? (
-                <CountUp to={matrix.totalGrossProfit} prefix="฿" />
-              ) : (
-                "—"
-              )}
+            <p className="mt-3 text-2xl font-black text-[#00F5A0] tabular-nums">
+              {matrix ? formatCurrency(matrix.totalGrossProfit) : "—"}
             </p>
             <p className="mt-1 text-[11px] text-slate-400">
               Weighted CM{" "}
@@ -224,21 +214,13 @@ export default function DashboardPage() {
               </div>
             </div>
             <p
-              className={`mt-3 text-2xl font-black ${
+              className={`mt-3 text-2xl font-black tabular-nums ${
                 (matrix?.overallFoodCostPercentage ?? 0) <= 32
                   ? "text-[#00F5A0]"
                   : "text-amber-400"
               }`}
             >
-              {matrix ? (
-                <CountUp
-                  to={matrix.overallFoodCostPercentage}
-                  decimals={1}
-                  suffix="%"
-                />
-              ) : (
-                "—"
-              )}
+              {matrix ? formatPercent(matrix.overallFoodCostPercentage) : "—"}
             </p>
             <p className="mt-1 text-[11px] text-slate-400">
               เกณฑ์มาตรฐานร้านอาหาร: 25% – 32%
@@ -258,13 +240,13 @@ export default function DashboardPage() {
                 <Star className="h-4 w-4" />
               </div>
             </div>
-            <p className="mt-3 text-2xl font-black text-white">
+            <p className="mt-3 text-2xl font-black text-white tabular-nums">
               <span className="text-[#00F5A0]">
-                {matrix ? <CountUp to={matrix.quadrantCounts.stars} /> : 0}
+                {matrix ? formatNumber(matrix.quadrantCounts.stars) : 0}
               </span>{" "}
               <span className="text-slate-600 text-lg">/</span>{" "}
               <span className="text-rose-400">
-                {matrix ? <CountUp to={matrix.quadrantCounts.dogs} /> : 0}
+                {matrix ? formatNumber(matrix.quadrantCounts.dogs) : 0}
               </span>
             </p>
             <p className="mt-1 text-[11px] text-slate-400">

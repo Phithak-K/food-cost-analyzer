@@ -28,13 +28,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { AutoPoModal } from "@/components/AutoPoModal";
-import {
-  BlurText,
-  CountUp,
-  ShinyText,
-  SpotlightCard,
-  StarBorder,
-} from "@/components/reactbits";
+import { SpotlightCard } from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import { formatCurrency } from "@/lib/formatters";
@@ -142,16 +136,15 @@ export default function ForecastPage() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <BlurText
-                text="พยากรณ์ยอดใช้ & ป้องกันของเสีย (AI Forecast)"
-                className="text-2xl font-black text-white tracking-tight"
-              />
+              <h1 className="text-2xl font-black text-white tracking-tight">
+                พยากรณ์ยอดใช้ & ป้องกันของเสีย (AI Forecast)
+              </h1>
               <span className="rb-pill">
-                <Cpu className="h-3.5 w-3.5 text-[#00F5A0]" />
-                <ShinyText text="Python + NumPy" speed={4} />
+                <Cpu className="h-3.5 w-3.5 text-emerald-400" />
+                <span>Python + NumPy</span>
               </span>
             </div>
-            <p className="text-xs text-[#B19EEF]/75 mt-1">
+            <p className="text-xs text-slate-400 mt-1">
               คลิกเลือกรายการฝั่งซ้ายเพื่อดูกราฟพยากรณ์ 7 วันและคำแนะนำฝั่งขวาได้ทันทีโดยไม่ต้องเลื่อนขึ้นลง
             </p>
           </div>
@@ -165,10 +158,14 @@ export default function ForecastPage() {
               />
               คำนวณใหม่
             </button>
-            <StarBorder onClick={() => setAutoPoOpen(true)} color="#00F5A0">
-              <ClipboardList className="h-4 w-4 text-[#00F5A0]" />
+            <button
+              type="button"
+              onClick={() => setAutoPoOpen(true)}
+              className="btn-primary text-xs"
+            >
+              <ClipboardList className="h-4 w-4" />
               สร้างใบสั่งซื้อ (Smart Auto-PO)
-            </StarBorder>
+            </button>
           </div>
         </div>
 
@@ -194,12 +191,8 @@ export default function ForecastPage() {
                 <span>วิกฤต (Critical)</span>
                 <AlertOctagon className="h-4 w-4 text-rose-400" />
               </div>
-              <p className="mt-2 text-2xl font-black text-rose-400">
-                {data ? (
-                  <CountUp to={data.criticalItemsCount} suffix=" รายการ" />
-                ) : (
-                  "0 รายการ"
-                )}
+              <p className="mt-2 text-2xl font-black text-rose-400 tabular-nums">
+                {data ? `${data.criticalItemsCount} รายการ` : "0 รายการ"}
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">
                 คลิกเพื่อกรองเฉพาะกลุ่มวิกฤต
@@ -227,12 +220,8 @@ export default function ForecastPage() {
                 <span>เสี่ยงของเสีย / เฝ้าระวัง</span>
                 <AlertTriangle className="h-4 w-4 text-amber-400" />
               </div>
-              <p className="mt-2 text-2xl font-black text-amber-300">
-                {data ? (
-                  <CountUp to={data.totalWasteValueAtRisk} prefix="฿" />
-                ) : (
-                  "—"
-                )}
+              <p className="mt-2 text-2xl font-black text-amber-300 tabular-nums">
+                {data ? formatCurrency(data.totalWasteValueAtRisk) : "—"}
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">
                 เฝ้าระวัง {data?.warningItemsCount ?? 0} รายการ (คลิกกรอง)
@@ -254,12 +243,8 @@ export default function ForecastPage() {
                 <span>งบสั่งซื้อแนะนำ</span>
                 <ShoppingBasket className="h-4 w-4 text-[#00F5A0]" />
               </div>
-              <p className="mt-2 text-2xl font-black text-[#00F5A0]">
-                {data ? (
-                  <CountUp to={data.suggestedOrderTotalValue} prefix="฿" />
-                ) : (
-                  "—"
-                )}
+              <p className="mt-2 text-2xl font-black text-[#00F5A0] tabular-nums">
+                {data ? formatCurrency(data.suggestedOrderTotalValue) : "—"}
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">
                 คลิกเปิดใบสั่งซื้อ Smart Auto-PO
@@ -287,12 +272,8 @@ export default function ForecastPage() {
                 <span>สต็อกปลอดภัย (Safe)</span>
                 <CheckCircle2 className="h-4 w-4 text-emerald-400" />
               </div>
-              <p className="mt-2 text-2xl font-black text-white">
-                {data ? (
-                  <CountUp to={data.safeItemsCount} suffix=" รายการ" />
-                ) : (
-                  "0 รายการ"
-                )}
+              <p className="mt-2 text-2xl font-black text-white tabular-nums">
+                {data ? `${data.safeItemsCount} รายการ` : "0 รายการ"}
               </p>
               <p className="text-[11px] text-[#B19EEF]/75 mt-0.5">
                 วิเคราะห์จาก {data?.totalOrdersAnalyzed ?? 0} ออเดอร์ (14 วัน)

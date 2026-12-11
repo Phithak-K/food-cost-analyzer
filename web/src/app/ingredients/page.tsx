@@ -22,7 +22,7 @@ import {
   IngredientFormModal,
 } from "@/components/IngredientFormModal";
 import { RestockIngredientModal } from "@/components/RestockIngredientModal";
-import { BlurText, CountUp, SpotlightCard, StarBorder } from "@/components/reactbits";
+import { SpotlightCard } from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import { formatCurrency } from "@/lib/formatters";
@@ -129,23 +129,22 @@ export default function IngredientsPage() {
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <BlurText
-              text="คลังวัตถุดิบ & Yield Management (Inventory)"
-              className="text-2xl font-black text-white tracking-tight"
-            />
-            <p className="text-xs text-[#B19EEF]/75 mt-0.5">
+            <h1 className="text-2xl font-black text-white tracking-tight">
+              คลังวัตถุดิบ & Yield Management (Inventory)
+            </h1>
+            <p className="text-xs text-slate-400 mt-0.5">
               คลิกการ์ดสถานะด้านล่างเพื่อกรองวัตถุดิบที่ต้องเติมด่วนได้ทันที • ตัดสต็อกความละเอียด 1 กรัม
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
             <Link href="/stock-movements" className="btn-ghost text-xs">
-              <History className="h-4 w-4 text-[#B19EEF]" />
+              <History className="h-4 w-4 text-slate-400" />
               ประวัติเข้า-ออกคลัง
             </Link>
-            <StarBorder onClick={openAddModal} color="#00F5A0">
-              <Plus className="h-4 w-4 text-[#00F5A0]" />
+            <button type="button" onClick={openAddModal} className="btn-primary text-xs">
+              <Plus className="h-4 w-4" />
               เพิ่มวัตถุดิบใหม่
-            </StarBorder>
+            </button>
           </div>
         </div>
 
@@ -166,8 +165,8 @@ export default function IngredientsPage() {
                 <span>วัตถุดิบทั้งหมด</span>
                 <Package className="h-4 w-4 text-[#B19EEF]" />
               </div>
-              <p className="mt-2 text-2xl font-black text-white">
-                <CountUp to={stats.total} suffix=" รายการ" />
+              <p className="mt-2 text-2xl font-black text-white tabular-nums">
+                {stats.total} รายการ
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">
                 กำลังแสดง {filtered.length} รายการ
@@ -194,8 +193,8 @@ export default function IngredientsPage() {
                 <span>วิกฤต (Critical Low)</span>
                 <AlertOctagon className="h-4 w-4 text-rose-400" />
               </div>
-              <p className="mt-2 text-2xl font-black text-rose-400">
-                <CountUp to={stats.critical} suffix=" รายการ" />
+              <p className="mt-2 text-2xl font-black text-rose-400 tabular-nums">
+                {stats.critical} รายการ
               </p>
               <p className="text-[11px] text-rose-300/80 mt-0.5">
                 คลิกเพื่อกรองเฉพาะต้องเติมด่วน
@@ -222,8 +221,8 @@ export default function IngredientsPage() {
                 <span>ใกล้หมด (Low Stock)</span>
                 <AlertTriangle className="h-4 w-4 text-amber-400" />
               </div>
-              <p className="mt-2 text-2xl font-black text-amber-300">
-                <CountUp to={stats.lowOnly} suffix=" รายการ" />
+              <p className="mt-2 text-2xl font-black text-amber-300 tabular-nums">
+                {stats.lowOnly} รายการ
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">
                 ต่ำกว่า Min Threshold
@@ -239,8 +238,8 @@ export default function IngredientsPage() {
               <span>มูลค่าสต็อกคงเหลือรวม</span>
               <Wallet className="h-4 w-4 text-[#00F5A0]" />
             </div>
-            <p className="mt-2 text-2xl font-black text-[#00F5A0]">
-              <CountUp to={stats.totalValue} prefix="฿" />
+            <p className="mt-2 text-2xl font-black text-[#00F5A0] tabular-nums">
+              {formatCurrency(stats.totalValue)}
             </p>
             <p className="text-[11px] text-slate-400 mt-0.5">
               คำนวณตามราคาซื้อล่าสุด

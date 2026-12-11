@@ -113,7 +113,10 @@ export default function RoleSelectPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#060010] relative overflow-hidden flex items-center justify-center p-4 lg:p-8">
+    <div
+      data-showcase-dark="true"
+      className="min-h-screen bg-[#060010] relative overflow-hidden flex items-center justify-center p-4 lg:p-8"
+    >
       {/* React Bits Atmospheric Hero Backdrop */}
       <AuroraBackground variant="hero" />
       <ParticlesCanvas count={28} />

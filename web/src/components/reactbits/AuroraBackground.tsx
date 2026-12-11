@@ -21,7 +21,9 @@ export function AuroraBackground({
   return (
     <div
       aria-hidden="true"
-      className={`pointer-events-none fixed inset-0 overflow-hidden select-none z-0 [contain:strict] ${className}`}
+      className={`pointer-events-none fixed inset-0 overflow-hidden select-none z-0 [contain:strict] ${
+        isHero ? "" : "rb-aurora-subtle"
+      } ${className}`}
     >
       {/* Subtle React Bits micro dot-grid texture */}
       <div

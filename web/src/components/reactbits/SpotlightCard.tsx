@@ -91,14 +91,14 @@ export function SpotlightCard({
       onMouseMove={handleMouseMove}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className={`relative overflow-hidden rounded-2xl [contain:layout_paint] bg-gradient-to-b from-[#130C27]/92 to-[#0B0619]/96 border border-[#B19EEF]/[0.15] shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] transition-[border-color,transform,box-shadow] duration-300 ${className}`}
+      className={`rb-spotlight-card relative overflow-hidden rounded-2xl [contain:layout_paint] bg-gradient-to-b from-[#161626]/95 to-[#0E0E1A]/98 border border-slate-700/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-[border-color,transform,box-shadow] duration-200 ${className}`}
       {...rest}
     >
       {/* Cursor-tracking interior radial spotlight (CSS var driven, 0 React re-renders) */}
       {interactive && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -inset-px rounded-2xl transition-opacity duration-300"
+          className="rb-spotlight-glow pointer-events-none absolute -inset-px rounded-2xl transition-opacity duration-300"
           style={{
             opacity: "var(--spot-o, 0)",
             background: `radial-gradient(400px circle at var(--mx, -999px) var(--my, -999px), ${spotlightColor}, transparent 68%)`,
@@ -110,7 +110,7 @@ export function SpotlightCard({
       {interactive && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 rounded-2xl transition-opacity duration-300"
+          className="rb-spotlight-glow pointer-events-none absolute inset-0 rounded-2xl transition-opacity duration-300"
           style={{
             opacity: "calc(var(--spot-o, 0) * 0.85)",
             padding: "1px",

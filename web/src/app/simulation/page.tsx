@@ -10,7 +10,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { BlurText, SpotlightCard } from "@/components/reactbits";
+import { SpotlightCard } from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import { formatCurrency, formatPercent } from "@/lib/formatters";
@@ -85,11 +85,10 @@ export default function WhatIfSimulationPage() {
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <BlurText
-              text="จำลองความผันผวนราคาต้นทุน (What-If Price Shock Simulator)"
-              className="text-2xl font-black text-white tracking-tight"
-            />
-            <p className="text-xs text-[#B19EEF]/75 mt-1">
+            <h1 className="text-2xl font-black text-white tracking-tight">
+              จำลองความผันผวนราคาต้นทุน (What-If Price Shock Simulator)
+            </h1>
+            <p className="text-xs text-slate-400 mt-1">
               ทดลองปรับราคาตลาดวัตถุดิบครบทั้ง {ingredients.length} รายการโดยไม่กระทบข้อมูลจริง เพื่อดูผลกระทบต่อกำไรรายเดือนและเมนูที่ทะลุเกณฑ์ {threshold}%
             </p>
           </div>

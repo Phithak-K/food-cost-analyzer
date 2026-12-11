@@ -5,88 +5,331 @@
 @layer base {
   html,
   body {
-    background-color: #060010;
+    background-color: #090910;
     color: #f8fafc;
     min-height: 100vh;
     overflow-x: clip;
   }
 
+  html.light,
+  html.light body {
+    background-color: #f1f5f9;
+    color: #0f172a;
+  }
+
   * {
-    border-color: rgba(177, 158, 239, 0.13);
+    border-color: rgba(148, 163, 184, 0.16);
+  }
+
+  html.light * {
+    border-color: #cbd5e1;
   }
 }
 
 @layer components {
-  /* React Bits Magic Bento Glass Surface (Zero backdrop-blur on grid cards for locked 60fps scroll) */
+  /* Practical Pro Surface (Zero backdrop-blur on grid cards for locked 60fps scroll) */
   .glass-card {
     background: linear-gradient(
       180deg,
-      rgba(18, 11, 36, 0.90) 0%,
-      rgba(10, 6, 22, 0.95) 100%
+      rgba(22, 22, 36, 0.94) 0%,
+      rgba(14, 14, 24, 0.97) 100%
     );
-    border: 1px solid rgba(177, 158, 239, 0.15);
+    border: 1px solid rgba(148, 163, 184, 0.16);
     border-radius: 1rem;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
     contain: layout paint;
-    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 0.24s ease, box-shadow 0.24s ease;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 0.2s ease, box-shadow 0.2s ease;
   }
 
   .glass-card-hover:hover {
     transform: translateY(-2px);
-    border-color: rgba(177, 158, 239, 0.38);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1),
-      0 14px 36px -10px rgba(82, 39, 255, 0.28);
+    border-color: rgba(16, 185, 129, 0.42);
+    box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.45);
   }
 
   /* Frosted blur reserved strictly for true floating overlays (modals, cart panel, dropdowns) */
   .glass-panel {
     background: linear-gradient(
       180deg,
-      rgba(16, 10, 34, 0.92) 0%,
-      rgba(8, 4, 19, 0.96) 100%
+      rgba(20, 20, 34, 0.96) 0%,
+      rgba(12, 12, 22, 0.98) 100%
     );
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(177, 158, 239, 0.16);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07),
-      0 24px 60px -16px rgba(0, 0, 0, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    box-shadow: 0 20px 50px -16px rgba(0, 0, 0, 0.7);
   }
 
   .input-dark {
-    @apply w-full rounded-xl bg-[#0D071D]/90 border border-[#B19EEF]/20 px-3.5 py-2.5 text-sm text-slate-50 placeholder-slate-500 focus:outline-none focus:border-violet-400/75 focus:ring-2 focus:ring-violet-500/25 transition;
+    @apply w-full rounded-xl bg-[#11111D] border border-slate-700/80 px-3.5 py-2.5 text-sm text-slate-50 placeholder-slate-400 focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/20 transition;
   }
 
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#5227FF] via-violet-500 to-[#00F5A0] px-4 py-2.5 text-sm font-extrabold text-white shadow-[0_0_24px_-4px_rgba(82,39,255,0.55)] hover:brightness-110 active:scale-[0.98] transition disabled:opacity-50 disabled:pointer-events-none;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-sm hover:bg-emerald-500 active:scale-[0.99] transition disabled:opacity-50 disabled:pointer-events-none;
   }
 
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-[#B19EEF]/[0.06] border border-[#B19EEF]/20 px-3.5 py-2 text-sm font-semibold text-slate-200 hover:bg-[#B19EEF]/[0.13] hover:border-[#B19EEF]/40 hover:text-white transition;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-white/[0.06] border border-white/15 px-3.5 py-2 text-sm font-semibold text-slate-100 hover:bg-white/[0.12] hover:border-white/25 hover:text-white transition;
   }
 
   .rb-pill {
-    @apply inline-flex items-center gap-1.5 rounded-full bg-[#B19EEF]/[0.08] border border-[#B19EEF]/25 px-3 py-1 text-[11px] font-bold text-[#E9DFFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)];
+    @apply inline-flex items-center gap-1.5 rounded-full bg-indigo-500/15 border border-indigo-400/30 px-3 py-1 text-[11px] font-bold text-indigo-200;
   }
 }
 
-/* Custom sleek obsidian-violet scrollbar */
+/* ============================================================================
+   LIGHT / HIGH-CONTRAST MODE FOR BRIGHT RESTAURANT COUNTERS & KITCHENS
+   Scoped to workspace & modals; Login (/role-select) & TV (/display) keep
+   data-showcase-dark="true" so their showcase dark atmosphere remains intact.
+   ============================================================================ */
+
+html.light .rb-aurora-subtle {
+  display: none !important;
+}
+
+html.light .app-workspace {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+html.light .app-sidebar,
+html.light .app-topbar {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+html.light .app-workspace .glass-card,
+html.light .app-workspace .rb-spotlight-card {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 12px rgba(15, 23, 42, 0.04) !important;
+}
+
+html.light .app-workspace .rb-spotlight-glow {
+  display: none !important;
+}
+
+html.light .app-workspace .glass-card-hover:hover {
+  border-color: #059669 !important;
+  box-shadow: 0 10px 24px -8px rgba(15, 23, 42, 0.14) !important;
+}
+
+html.light .app-workspace .glass-panel,
+html.light .app-modal .glass-panel {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 18px 40px -12px rgba(15, 23, 42, 0.18) !important;
+}
+
+html.light .app-workspace .input-dark,
+html.light .app-modal .input-dark {
+  background-color: #ffffff !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
+}
+
+html.light .app-workspace .input-dark::placeholder,
+html.light .app-modal .input-dark::placeholder {
+  color: #64748b !important;
+}
+
+html.light .app-workspace .btn-ghost {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #1e293b !important;
+}
+
+html.light .app-workspace .btn-ghost:hover {
+  background-color: #f1f5f9 !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
+}
+
+html.light .app-workspace .rb-pill {
+  background-color: #eef2ff !important;
+  border-color: #c7d2fe !important;
+  color: #3730a3 !important;
+}
+
+/* High-contrast typography remapping strictly inside .app-workspace */
+html.light .app-workspace .text-white,
+html.light .app-workspace .text-slate-50,
+html.light .app-workspace .text-slate-100 {
+  color: #0f172a;
+}
+
+html.light .app-workspace .text-slate-200 {
+  color: #1e293b;
+}
+
+html.light .app-workspace .text-slate-300 {
+  color: #334155;
+}
+
+html.light .app-workspace .text-slate-400 {
+  color: #475569;
+}
+
+html.light .app-workspace .text-slate-500 {
+  color: #64748b;
+}
+
+/* Accent text readability in daylight (WCAG AA/AAA) */
+html.light .app-workspace [class*="text-[#00F5A0]"],
+html.light .app-workspace .text-emerald-300,
+html.light .app-workspace .text-emerald-400 {
+  color: #047857 !important;
+}
+
+html.light .app-workspace [class*="text-[#B19EEF]"],
+html.light .app-workspace .text-violet-300,
+html.light .app-workspace .text-violet-400,
+html.light .app-workspace .text-purple-300,
+html.light .app-workspace .text-purple-400 {
+  color: #4338ca !important;
+}
+
+html.light .app-workspace .text-amber-300,
+html.light .app-workspace .text-amber-400 {
+  color: #b45309 !important;
+}
+
+html.light .app-workspace .text-rose-200,
+html.light .app-workspace .text-rose-300,
+html.light .app-workspace .text-rose-400 {
+  color: #be123c !important;
+}
+
+html.light .app-workspace .text-sky-300,
+html.light .app-workspace .text-sky-400,
+html.light .app-workspace .text-cyan-300 {
+  color: #0369a1 !important;
+}
+
+/* Keep solid colored buttons/pills crisp white text in Light Mode */
+html.light .btn-primary,
+html.light .btn-primary *,
+html.light [data-on-accent="true"],
+html.light [data-on-accent="true"] * {
+  color: #ffffff !important;
+}
+
+/* Light-mode surface remapping for dark utility fills inside workspace & modals */
+html.light .app-workspace [class*="bg-[#09041"],
+html.light .app-workspace [class*="bg-[#0D071"],
+html.light .app-workspace [class*="bg-[#0E081"],
+html.light .app-workspace [class*="bg-[#0F092"],
+html.light .app-workspace [class*="bg-[#110A2"],
+html.light .app-workspace [class*="bg-[#120A2"],
+html.light .app-workspace [class*="bg-[#130B2"],
+html.light .app-workspace [class*="bg-[#130C2"],
+html.light .app-workspace [class*="bg-[#0B061"],
+html.light .app-workspace [class*="bg-[#0F172A]"],
+html.light .app-workspace [class*="bg-slate-900"],
+html.light .app-workspace [class*="bg-slate-950"] {
+  background-color: #f8fafc !important;
+  background-image: none !important;
+}
+
+html.light .app-workspace [class*="bg-slate-800"] {
+  background-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+html.light .app-workspace [class*="bg-white/["],
+html.light .app-workspace .bg-white\/5,
+html.light .app-workspace .bg-white\/10 {
+  background-color: #f1f5f9 !important;
+}
+
+html.light .app-workspace thead {
+  background-color: #f1f5f9 !important;
+  color: #334155 !important;
+}
+
+html.light .app-workspace [class*="border-white/"],
+html.light .app-workspace [class*="border-[#B19EEF]"] {
+  border-color: #cbd5e1 !important;
+}
+
+html.light .app-workspace [class*="divide-white/"] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #e2e8f0 !important;
+}
+
+/* Active nav item in Light Mode */
+html.light .app-nav-active {
+  background: #ecfdf5 !important;
+  border-color: #6ee7b7 !important;
+  color: #065f46 !important;
+  box-shadow: none !important;
+}
+
+/* Native select elements in Light Mode */
+html.light .app-workspace select {
+  background-color: #ffffff !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
+}
+
+/* Modals outside .app-workspace (ToastHost, BusinessGlossaryModal, etc.) */
+html.light [class*="bg-[#0F172A]"],
+html.light [class*="bg-[#0B1120]"],
+html.light [class*="bg-[#111827]"] {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.light [data-showcase-dark="true"] [class*="bg-[#0F172A]"],
+html.light [data-showcase-dark="true"] .glass-panel {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  border-color: rgba(177, 158, 239, 0.2) !important;
+}
+
+/* Recharts crisp readability in Light Mode */
+html.light .recharts-cartesian-grid line {
+  stroke: rgba(15, 23, 42, 0.1) !important;
+}
+
+html.light .recharts-text {
+  fill: #334155 !important;
+}
+
+html.light .recharts-default-tooltip {
+  background-color: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
+  box-shadow: 0 10px 25px -6px rgba(15, 23, 42, 0.18) !important;
+}
+
+/* Custom sleek scrollbar */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(6, 0, 16, 0.5);
+  background: rgba(15, 23, 42, 0.18);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(177, 158, 239, 0.24);
+  background: rgba(148, 163, 184, 0.35);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(139, 92, 246, 0.65);
+  background: rgba(16, 185, 129, 0.65);
+}
+
+html.light ::-webkit-scrollbar-track {
+  background: #e2e8f0;
+}
+
+html.light ::-webkit-scrollbar-thumb {
+  background: #94a3b8;
 }
 
 @media (prefers-reduced-motion: reduce) {

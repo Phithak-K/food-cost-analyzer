@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Ban,
+  CheckCircle2,
   ChevronDown,
   Minus,
   Plus,
@@ -16,7 +17,6 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { InsufficientStockModal } from "@/components/InsufficientStockModal";
-import { BlurText, StarBorder } from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { api, InsufficientStockApiError } from "@/lib/api";
 import {
@@ -43,18 +43,35 @@ const TABLES = [
   "VIP-01",
 ];
 
+function getCategoryAccentBar(category: string): string {
+  const c = category.toLowerCase();
+  if (c.includes("steak") || c.includes("grill") || c.includes("meat"))
+    return "bg-rose-500";
+  if (c.includes("sea") || c.includes("fish")) return "bg-sky-500";
+  if (c.includes("pasta") || c.includes("noodle")) return "bg-amber-500";
+  if (c.includes("salad") || c.includes("appetizer") || c.includes("soup"))
+    return "bg-lime-500";
+  if (c.includes("dessert") || c.includes("bakery") || c.includes("sweet"))
+    return "bg-pink-500";
+  if (c.includes("bev") || c.includes("drink") || c.includes("coffee"))
+    return "bg-indigo-500";
+  return "bg-emerald-500";
+}
+
 export default function QuickPosPage() {
   const { recipes, refreshCatalog, showToast } = useApp();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
   const [onlyAvailable, setOnlyAvailable] = useState(false);
-  const [orderType, setOrderType] = useState<"ทานที่ร้าน (Dine-In)" | "กลับบ้าน (Takeaway)">(
-    "ทานที่ร้าน (Dine-In)"
-  );
+  const [orderType, setOrderType] = useState<
+    "ทานที่ร้าน (Dine-In)" | "กลับบ้าน (Takeaway)"
+  >("ทานที่ร้าน (Dine-In)");
   const [tableNumber, setTableNumber] = useState("โต๊ะ 01");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
-  const [shortageItems, setShortageItems] = useState<InsufficientIngredientDetail[]>([]);
+  const [shortageItems, setShortageItems] = useState<
+    InsufficientIngredientDetail[]
+  >([]);
   const cartPanelRef = useRef<HTMLDivElement | null>(null);
 
   const categories = useMemo(() => {
@@ -69,7 +86,9 @@ export default function QuickPosPage() {
       const matchCat = category === "All" || r.category === category;
       const q = search.trim().toLowerCase();
       const matchSearch =
-        !q || r.name.toLowerCase().includes(q) || r.category.toLowerCase().includes(q);
+        !q ||
+        r.name.toLowerCase().includes(q) ||
+        r.category.toLowerCase().includes(q);
       return matchCat && matchSearch;
     });
   }, [recipes, category, search, onlyAvailable]);
@@ -114,7 +133,9 @@ export default function QuickPosPage() {
     return maxMore === 999999 ? 0 : Math.max(0, maxMore);
   };
 
-  const buildClientShortage = (recipe: Recipe): InsufficientIngredientDetail[] => {
+  const buildClientShortage = (
+    recipe: Recipe
+  ): InsufficientIngredientDetail[] => {
     const list: InsufficientIngredientDetail[] = [];
     for (const item of recipe.items) {
       const reservedInCart = cartIngredientUsage.get(item.ingredientId) ?? 0;
@@ -187,11 +208,6 @@ export default function QuickPosPage() {
     (sum, item) => sum + item.recipe.sellingPrice * item.quantity,
     0
   );
-  const totalCost = cart.reduce(
-    (sum, item) => sum + item.recipe.totalCost * item.quantity,
-    0
-  );
-  const totalProfit = totalAmount - totalCost;
   const totalCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   const handleConfirmOrder = async () => {
@@ -222,7 +238,9 @@ export default function QuickPosPage() {
         setShortageItems(err.insufficientItems);
       } else {
         showToast(
-          err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการสร้างออเดอร์",
+          err instanceof Error
+            ? err.message
+            : "เกิดข้อผิดพลาดในการสร้างออเดอร์",
           "danger"
         );
       }
@@ -234,25 +252,24 @@ export default function QuickPosPage() {
   return (
     <AppShell>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start pb-16 lg:pb-0">
-        {/* Left: Menu Selection Grid */}
+        {/* Left: Clean Touch-Friendly Menu Selection Grid */}
         <div className="lg:col-span-7 xl:col-span-8 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <BlurText
-                text="รับออเดอร์หน้าร้าน (Quick POS)"
-                className="text-xl font-black text-white tracking-tight"
-              />
-              <p className="text-xs text-[#B19EEF]/75">
-                เช็กสต็อกสดตามสูตรอาหารแบบ Real-Time • กดการ์ดเพื่อเพิ่มหรือปรับจำนวนได้ทันที
+              <h1 className="text-xl font-black text-white tracking-tight">
+                รับออเดอร์หน้าร้าน (Quick POS)
+              </h1>
+              <p className="text-xs text-slate-400">
+                แตะการ์ดเมนูเพื่อเพิ่มเข้าตะกร้า • ซ่อนข้อมูลต้นทุนและกำไรเพื่อความเป็นส่วนตัวหน้าร้าน
               </p>
             </div>
-            <span className="rounded-full bg-white/[0.04] border border-white/10 px-3 py-1 text-[11px] font-bold text-slate-300">
+            <span className="rounded-full bg-white/[0.04] border border-white/10 px-3 py-1 text-xs font-bold text-slate-300">
               แสดง {filteredRecipes.length} / {recipes.length} เมนู
             </span>
           </div>
 
           {/* Sticky Search + Category + Availability Toolbar */}
-          <div className="sticky top-0 z-20 -mx-1 px-3 py-3 rounded-2xl bg-[#090416]/94 backdrop-blur-md border border-[#B19EEF]/[0.15] space-y-2.5 shadow-[0_12px_28px_-12px_rgba(0,0,0,0.8)]">
+          <div className="sticky top-0 z-20 -mx-1 px-3 py-3 rounded-2xl glass-panel space-y-2.5">
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="relative flex-1 min-w-[200px]">
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
@@ -260,17 +277,17 @@ export default function QuickPosPage() {
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="ค้นหาเมนู เช่น Foie Gras, Salmon, Wagyu..."
-                  className="input-dark pl-10 py-2 text-xs"
+                  placeholder="ค้นหาเมนู เช่น Salmon, Wagyu, Pasta..."
+                  className="input-dark pl-10 py-2.5 text-sm"
                 />
               </div>
               <button
                 type="button"
                 onClick={() => setOnlyAvailable((v) => !v)}
-                className={`shrink-0 rounded-xl px-3 py-2 text-xs font-bold border transition ${
+                className={`shrink-0 rounded-xl px-3.5 py-2.5 text-xs font-bold border transition ${
                   onlyAvailable
                     ? "bg-emerald-500/20 border-emerald-500/50 text-[#00F5A0]"
-                    : "bg-white/[0.03] border-white/10 text-slate-300 hover:text-white"
+                    : "bg-white/[0.04] border-white/15 text-slate-300 hover:text-white"
                 }`}
               >
                 {onlyAvailable ? "✓ เฉพาะพร้อมขาย" : "ซ่อนเมนูหมด"}
@@ -283,11 +300,12 @@ export default function QuickPosPage() {
                   key={cat}
                   type="button"
                   onClick={() => setCategory(cat)}
-                  className={`shrink-0 rounded-full px-3 py-1 text-[11.5px] font-bold border transition ${
+                  className={`shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-bold border transition ${
                     category === cat
-                      ? "bg-[#5227FF]/25 border-[#B19EEF]/60 text-white"
-                      : "bg-white/[0.03] border-white/10 text-slate-400 hover:text-white"
+                      ? "bg-emerald-600 border-emerald-500 text-white"
+                      : "bg-white/[0.04] border-white/10 text-slate-300 hover:text-white"
                   }`}
+                  data-on-accent={category === cat ? "true" : undefined}
                 >
                   {cat}
                 </button>
@@ -295,158 +313,156 @@ export default function QuickPosPage() {
             </div>
           </div>
 
-          {/* Recipe Cards Grid */}
+          {/* Recipe Cards Grid — Clean, Large Type, High Touch Target, Zero Cost/Profit Leak */}
           {filteredRecipes.length === 0 ? (
             <div className="glass-card py-14 text-center text-sm text-slate-400">
               ไม่พบเมนูที่ตรงกับคำค้นหาหรือหมวดหมู่ที่เลือก
             </div>
           ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
-            {filteredRecipes.map((recipe) => {
-              const cartQty = getCartQty(recipe.id);
-              const remainingNow = getRemainingPortions(recipe);
-              const isLow = recipe.canCook && remainingNow <= 3;
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
+              {filteredRecipes.map((recipe) => {
+                const cartQty = getCartQty(recipe.id);
+                const remainingNow = getRemainingPortions(recipe);
+                const isLow = recipe.canCook && remainingNow <= 3;
+                const accentBar = getCategoryAccentBar(recipe.category);
 
-              return (
-                <div
-                  key={recipe.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => handleAddRecipe(recipe)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      handleAddRecipe(recipe);
-                    }
-                  }}
-                  className={`cursor-pointer select-none text-left rounded-2xl p-4 border transition-all duration-200 flex flex-col justify-between min-h-[172px] [contain:layout_paint] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ${
-                    !recipe.canCook
-                      ? "bg-[#0B0618]/78 border-rose-500/30 opacity-75 hover:opacity-95"
-                      : cartQty > 0
-                      ? "bg-gradient-to-br from-[#5227FF]/24 via-[#150C2E]/95 to-[#00F5A0]/14 border-[#B19EEF]/65 shadow-glow-purple"
-                      : remainingNow === 0
-                      ? "bg-[#0E081F]/88 border-amber-500/35 opacity-80"
-                      : "bg-gradient-to-b from-[#130C27]/92 to-[#0B0619]/96 border-[#B19EEF]/[0.15] hover:border-[#B19EEF]/45 hover:-translate-y-0.5 hover:shadow-[0_14px_32px_-10px_rgba(82,39,255,0.35)]"
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                      <div className="flex items-center gap-1.5">
-                        <span className="rounded-md bg-white/5 border border-white/10 px-2 py-0.5 text-[10px] font-semibold text-slate-300">
-                          {recipe.category}
-                        </span>
-                        {isLow && (
-                          <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 text-[10px] font-extrabold text-amber-300">
-                            <Zap className="h-3 w-3" />
-                            {remainingNow > 0 ? `เหลือ ${remainingNow} ที่` : "ครบสต็อกในตะกร้า"}
+                return (
+                  <div
+                    key={recipe.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => handleAddRecipe(recipe)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        handleAddRecipe(recipe);
+                      }
+                    }}
+                    className={`glass-card cursor-pointer select-none overflow-hidden text-left flex flex-col justify-between min-h-[164px] transition-all duration-150 ${
+                      !recipe.canCook
+                        ? "border-rose-500/35 opacity-70 hover:opacity-90"
+                        : cartQty > 0
+                        ? "border-emerald-500/80 ring-1 ring-emerald-500/40"
+                        : remainingNow === 0
+                        ? "border-amber-500/40 opacity-80"
+                        : "hover:border-emerald-500/50 active:scale-[0.99]"
+                    }`}
+                  >
+                    {/* Color-coded Category Top Strip */}
+                    <div className={`h-1.5 w-full ${accentBar}`} />
+
+                    <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold uppercase tracking-wide text-slate-400 truncate">
+                            {recipe.category}
                           </span>
+
+                          {!recipe.canCook ? (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-rose-500/15 border border-rose-500/40 px-2 py-0.5 text-[11px] font-extrabold text-rose-400 shrink-0">
+                              <AlertTriangle className="h-3 w-3" />
+                              หมด
+                            </span>
+                          ) : isLow ? (
+                            <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 text-[11px] font-extrabold text-amber-300 shrink-0">
+                              <Zap className="h-3 w-3" />
+                              {remainingNow > 0
+                                ? `เหลือ ${remainingNow}`
+                                : "ครบสต็อก"}
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <h3
+                          className={`mt-2 text-base font-extrabold leading-snug line-clamp-2 ${
+                            recipe.canCook ? "text-white" : "text-slate-500"
+                          }`}
+                        >
+                          {recipe.name}
+                        </h3>
+                      </div>
+
+                      <div className="pt-2.5 border-t border-white/[0.08] flex items-center justify-between gap-2">
+                        <p
+                          className={`text-xl font-black tabular-nums leading-none ${
+                            recipe.canCook
+                              ? "text-[#00F5A0]"
+                              : "text-slate-500"
+                          }`}
+                        >
+                          {formatCurrency(recipe.sellingPrice)}
+                        </p>
+
+                        {!recipe.canCook ? (
+                          <div className="flex h-10 w-10 items-center justify-center rounded-xl border bg-white/[0.03] border-white/10 text-slate-500">
+                            <Ban className="h-5 w-5" />
+                          </div>
+                        ) : cartQty > 0 ? (
+                          <div
+                            className="flex items-center rounded-xl bg-emerald-500/15 border border-emerald-500/60 overflow-hidden"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => decrementQty(recipe.id)}
+                              className="flex h-10 w-10 items-center justify-center text-white hover:bg-emerald-500/25 transition"
+                              aria-label={`ลดจำนวน ${recipe.name}`}
+                            >
+                              <Minus className="h-4 w-4 stroke-[2.5]" />
+                            </button>
+                            <span className="min-w-[28px] text-center text-sm font-black text-[#00F5A0] tabular-nums">
+                              {cartQty}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleAddRecipe(recipe)}
+                              className="flex h-10 w-10 items-center justify-center text-[#00F5A0] hover:bg-emerald-500/25 transition"
+                              aria-label={`เพิ่มจำนวน ${recipe.name}`}
+                            >
+                              <Plus className="h-4 w-4 stroke-[2.5]" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div
+                            data-on-accent="true"
+                            className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm"
+                          >
+                            <Plus className="h-5 w-5 stroke-[2.5]" />
+                          </div>
                         )}
                       </div>
-
-                      {!recipe.canCook ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-rose-500/15 border border-rose-500/40 px-2 py-0.5 text-[10px] font-extrabold text-rose-400">
-                          <AlertTriangle className="h-3 w-3" />
-                          หมด
-                        </span>
-                      ) : cartQty > 0 ? (
-                        <span className="rounded-full bg-[#00F5A0] px-2 py-0.5 text-[10.5px] font-extrabold text-[#060010]">
-                          x{cartQty} ในตะกร้า
-                        </span>
-                      ) : null}
                     </div>
-
-                    <h3
-                      className={`mt-2.5 text-sm font-bold leading-snug line-clamp-2 ${
-                        recipe.canCook ? "text-slate-50" : "text-slate-500"
-                      }`}
-                    >
-                      {recipe.name}
-                    </h3>
-                    <p className="mt-1 text-[11px] text-slate-500">
-                      {recipe.items.length} วัตถุดิบตามสูตร
-                    </p>
                   </div>
-
-                  <div className="mt-3 pt-2.5 border-t border-white/[0.08] flex items-end justify-between gap-2">
-                    <div>
-                      <p
-                        className={`text-lg font-extrabold leading-none ${
-                          recipe.canCook ? "text-[#00F5A0]" : "text-slate-500"
-                        }`}
-                      >
-                        {formatCurrency(recipe.sellingPrice)}
-                      </p>
-                      <p className="text-[11px] text-slate-400 mt-1">
-                        กำไร {formatCurrency(recipe.contributionMargin)} (
-                        {(100 - recipe.foodCostPercentage).toFixed(0)}%)
-                      </p>
-                    </div>
-
-                    {!recipe.canCook ? (
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg border bg-white/[0.03] border-white/10 text-slate-500">
-                        <Ban className="h-4 w-4" />
-                      </div>
-                    ) : cartQty > 0 ? (
-                      <div
-                        className="flex items-center rounded-xl bg-[#090415]/90 border border-[#00F5A0]/50 overflow-hidden"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => decrementQty(recipe.id)}
-                          className="p-1.5 text-slate-300 hover:bg-white/10 hover:text-white transition"
-                          aria-label={`ลดจำนวน ${recipe.name}`}
-                        >
-                          <Minus className="h-3.5 w-3.5" />
-                        </button>
-                        <span className="px-2 text-xs font-extrabold text-[#00F5A0] tabular-nums">
-                          {cartQty}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleAddRecipe(recipe)}
-                          className="p-1.5 text-[#00F5A0] hover:bg-emerald-500/20 transition"
-                          aria-label={`เพิ่มจำนวน ${recipe.name}`}
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg border bg-white/[0.07] border-white/10 text-white">
-                        <Plus className="h-4 w-4" />
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
           )}
         </div>
 
-        {/* Right: Order Cart Panel (Side-by-side at lg+ & sticky) */}
+        {/* Right: Clean Order Cart Panel (No Profit/Cost Exposure) */}
         <div
           ref={cartPanelRef}
           className="lg:col-span-5 xl:col-span-4 glass-panel rounded-2xl p-5 lg:sticky lg:top-0 space-y-4"
         >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-[#00F5A0]">
-                <ShoppingCart className="h-4 w-4" />
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-[#00F5A0]">
+                <ShoppingCart className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="text-sm font-extrabold text-white">
-                  รายการสั่งอาหาร (Order Cart)
+                <h2 className="text-base font-extrabold text-white">
+                  รายการสั่งอาหาร
                 </h2>
-                <p className="text-[11px] text-slate-400">
-                  จำนวนรวม ({totalCount} รายการ)
+                <p className="text-xs text-slate-400">
+                  รวม {totalCount} รายการ
                 </p>
               </div>
             </div>
             {cart.length > 0 && (
               <button
+                type="button"
                 onClick={() => setCart([])}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-rose-400 hover:text-rose-300"
+                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold text-rose-400 hover:bg-rose-500/15 transition"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 ล้างตะกร้า
@@ -455,44 +471,51 @@ export default function QuickPosPage() {
           </div>
 
           {/* Dine-In vs Takeaway Toggle */}
-          <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-900/70 p-1 border border-white/10">
+          <div className="grid grid-cols-2 gap-2 rounded-xl bg-white/[0.04] p-1 border border-white/10">
             <button
               type="button"
               onClick={() => setOrderType("ทานที่ร้าน (Dine-In)")}
-              className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition ${
+              data-on-accent={
+                orderType === "ทานที่ร้าน (Dine-In)" ? "true" : undefined
+              }
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-extrabold transition ${
                 orderType === "ทานที่ร้าน (Dine-In)"
-                  ? "bg-emerald-500/20 text-[#00F5A0] border border-emerald-500/40"
+                  ? "bg-emerald-600 text-white"
                   : "text-slate-400 hover:text-white"
               }`}
             >
-              <Utensils className="h-3.5 w-3.5" />
+              <Utensils className="h-4 w-4" />
               ทานที่ร้าน
             </button>
             <button
               type="button"
               onClick={() => setOrderType("กลับบ้าน (Takeaway)")}
-              className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition ${
+              data-on-accent={
+                orderType === "กลับบ้าน (Takeaway)" ? "true" : undefined
+              }
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-extrabold transition ${
                 orderType === "กลับบ้าน (Takeaway)"
-                  ? "bg-sky-500/20 text-sky-300 border border-sky-500/40"
+                  ? "bg-sky-600 text-white"
                   : "text-slate-400 hover:text-white"
               }`}
             >
-              <ShoppingBag className="h-3.5 w-3.5" />
+              <ShoppingBag className="h-4 w-4" />
               กลับบ้าน
             </button>
           </div>
 
           {orderType === "ทานที่ร้าน (Dine-In)" && (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5">
               {TABLES.map((t) => (
                 <button
                   key={t}
                   type="button"
                   onClick={() => setTableNumber(t)}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold border transition ${
+                  data-on-accent={tableNumber === t ? "true" : undefined}
+                  className={`rounded-xl py-2 text-xs font-bold border transition ${
                     tableNumber === t
-                      ? "bg-emerald-500/20 border-emerald-500/50 text-[#00F5A0]"
-                      : "bg-white/[0.03] border-white/10 text-slate-400 hover:text-white"
+                      ? "bg-emerald-600 border-emerald-500 text-white"
+                      : "bg-white/[0.03] border-white/10 text-slate-300 hover:text-white"
                   }`}
                 >
                   {t}
@@ -502,99 +525,102 @@ export default function QuickPosPage() {
           )}
 
           {/* Cart Items */}
-          <div className="border-y border-white/10 py-3 max-h-[320px] overflow-y-auto space-y-3">
+          <div className="border-y border-white/10 py-3 max-h-[340px] overflow-y-auto space-y-3">
             {cart.length === 0 ? (
               <div className="py-10 text-center">
-                <ShoppingCart className="h-10 w-10 text-slate-600 mx-auto mb-2" />
-                <p className="text-sm font-bold text-slate-300">
-                  ยังไม่มีรายการอาหาร
+                <ShoppingCart className="h-10 w-10 text-slate-500 mx-auto mb-2" />
+                <p className="text-sm font-bold text-slate-200">
+                  ยังไม่มีรายการในบิล
                 </p>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  คลิกที่การ์ดเมนูด้านซ้ายเพื่อเพิ่มเข้าตะกร้า
+                <p className="text-xs text-slate-400 mt-0.5">
+                  แตะเมนูด้านซ้ายเพื่อเพิ่มรายการสั่งอาหาร
                 </p>
               </div>
             ) : (
               cart.map((item) => (
                 <div
                   key={item.recipe.id}
-                  className="space-y-1.5 pb-2.5 border-b border-white/[0.06] last:border-b-0 last:pb-0"
+                  className="space-y-2 pb-3 border-b border-white/[0.08] last:border-b-0 last:pb-0"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-slate-100 truncate">
+                      <p className="text-sm font-bold text-white truncate">
                         {item.recipe.name}
                       </p>
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-xs text-slate-400">
                         {formatCurrency(item.recipe.sellingPrice)} / จาน
                       </p>
                     </div>
-                    <div className="flex items-center rounded-lg bg-white/5 border border-white/10">
+                    <div className="flex items-center rounded-xl bg-white/[0.05] border border-white/15">
                       <button
+                        type="button"
                         onClick={() => decrementQty(item.recipe.id)}
-                        className="p-1.5 text-slate-400 hover:text-white"
+                        className="p-2 text-slate-300 hover:text-white"
+                        aria-label={`ลด ${item.recipe.name}`}
                       >
                         <Minus className="h-3.5 w-3.5" />
                       </button>
-                      <span className="px-2 text-xs font-bold text-white">
+                      <span className="px-2 text-sm font-black text-white tabular-nums">
                         {item.quantity}
                       </span>
                       <button
+                        type="button"
                         onClick={() =>
                           handleAddRecipe(
                             recipes.find((r) => r.id === item.recipe.id) ??
                               item.recipe
                           )
                         }
-                        className="p-1.5 text-emerald-400 hover:text-emerald-300"
+                        className="p-2 text-emerald-400 hover:text-emerald-300"
+                        aria-label={`เพิ่ม ${item.recipe.name}`}
                       >
                         <Plus className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                    <span className="w-16 text-right text-xs font-bold text-[#00F5A0]">
+                    <span className="w-20 text-right text-sm font-black text-[#00F5A0] tabular-nums">
                       {formatCurrency(item.recipe.sellingPrice * item.quantity)}
                     </span>
                   </div>
                   <input
                     type="text"
                     value={item.note}
-                    onChange={(e) => updateCartNote(item.recipe.id, e.target.value)}
+                    onChange={(e) =>
+                      updateCartNote(item.recipe.id, e.target.value)
+                    }
                     placeholder="หมายเหตุครัว เช่น ไม่เผ็ด, สุก Medium-Rare, แยกซอส..."
                     maxLength={200}
-                    className="w-full rounded-lg bg-slate-900/70 border border-white/10 px-2.5 py-1 text-[11px] text-slate-200 placeholder:text-slate-500 focus:border-emerald-500/50 focus:outline-none"
+                    className="input-dark py-1.5 px-3 text-xs"
                   />
                 </div>
               ))
             )}
           </div>
 
-          {/* Totals */}
-          <div className="space-y-1.5 text-xs">
-            <div className="flex justify-between text-slate-400">
-              <span>ต้นทุนวัตถุดิบรวม (BOM)</span>
-              <span>{formatCurrency(totalCost, 2)}</span>
+          {/* Customer-Safe Totals Only (No Internal Cost / Profit) */}
+          <div className="space-y-1.5">
+            <div className="flex justify-between text-xs text-slate-400">
+              <span>จำนวนรายการทั้งหมด</span>
+              <span className="font-bold text-slate-200">{totalCount} จาน</span>
             </div>
-            <div className="flex justify-between text-emerald-400 font-semibold">
-              <span>กำไรขั้นต้นคาดการณ์</span>
-              <span>+{formatCurrency(totalProfit, 2)}</span>
-            </div>
-            <div className="flex justify-between text-base font-extrabold text-white pt-2 border-t border-white/10">
+            <div className="flex justify-between items-baseline text-lg font-black text-white pt-2 border-t border-white/10">
               <span>ยอดชำระสุทธิ</span>
-              <span className="text-[#00F5A0]">{formatCurrency(totalAmount)}</span>
+              <span className="text-2xl text-[#00F5A0] tabular-nums">
+                {formatCurrency(totalAmount)}
+              </span>
             </div>
           </div>
 
-          <StarBorder
+          <button
             type="button"
             disabled={cart.length === 0 || submitting}
             onClick={handleConfirmOrder}
-            className="w-full"
-            color="#00F5A0"
-            innerClassName="py-3 text-sm bg-gradient-to-r from-[#1A0D3D] via-[#13092C] to-[#0B1F1C]"
+            className="btn-primary w-full py-3.5 text-base"
           >
+            <CheckCircle2 className="h-5 w-5" />
             {submitting
-              ? "กำลังตัดสต็อก & ส่งเข้าครัว..."
-              : "ยืนยันออเดอร์ & ตัดสต็อก (Confirm & Deduct)"}
-          </StarBorder>
+              ? "กำลังส่งเข้าครัว & ตัดสต็อก..."
+              : "ยืนยันออเดอร์ & ส่งเข้าครัว"}
+          </button>
         </div>
       </div>
 
@@ -603,16 +629,17 @@ export default function QuickPosPage() {
         <div className="fixed bottom-4 inset-x-4 z-30 lg:hidden">
           <button
             type="button"
+            data-on-accent="true"
             onClick={() =>
               cartPanelRef.current?.scrollIntoView({ behavior: "smooth" })
             }
-            className="w-full flex items-center justify-between rounded-2xl bg-gradient-to-r from-[#5227FF] via-violet-600 to-emerald-500 px-4 py-3 text-white shadow-[0_12px_32px_rgba(82,39,255,0.55)]"
+            className="w-full flex items-center justify-between rounded-2xl bg-emerald-600 px-5 py-3.5 text-white shadow-xl"
           >
-            <span className="flex items-center gap-2 text-xs font-extrabold">
-              <ShoppingCart className="h-4 w-4" />
+            <span className="flex items-center gap-2 text-sm font-extrabold">
+              <ShoppingCart className="h-5 w-5" />
               ตะกร้าอาหาร ({totalCount} รายการ)
             </span>
-            <span className="flex items-center gap-1.5 text-sm font-black">
+            <span className="flex items-center gap-1.5 text-base font-black tabular-nums">
               {formatCurrency(totalAmount)}
               <ChevronDown className="h-4 w-4" />
             </span>

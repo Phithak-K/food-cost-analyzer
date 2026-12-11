@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {
+  AlertCircle,
   BellRing,
   CheckCircle2,
   ChefHat,
@@ -13,7 +14,6 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { PortionGuideModal } from "@/components/PortionGuideModal";
-import { BlurText } from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { formatThaiTime, minutesAgo, playKitchenChime } from "@/lib/formatters";
 import type { KdsTicket, Recipe } from "@/types";
@@ -26,9 +26,9 @@ export default function KdsPage() {
   const [portionRecipe, setPortionRecipe] = useState<Recipe | null>(null);
   const [, setTick] = useState(0);
 
-  // Update elapsed minutes smoothly every 30s
+  // Update elapsed minutes every 15s for timely kitchen urgency alerts
   useEffect(() => {
-    const t = setInterval(() => setTick((x) => x + 1), 30000);
+    const t = setInterval(() => setTick((x) => x + 1), 15000);
     return () => clearInterval(t);
   }, []);
 
@@ -60,195 +60,236 @@ export default function KdsPage() {
   return (
     <AppShell>
       <div className="space-y-5">
-        {/* Header Bar */}
+        {/* Kitchen Header Bar */}
         <div className="glass-card p-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-400">
-              <ChefHat className="h-6 w-6" />
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-400">
+              <ChefHat className="h-7 w-7" />
             </div>
             <div>
-              <BlurText
-                text="จอคิวอาหารในครัว (Kitchen Display System - KDS)"
-                className="text-lg font-black text-white tracking-tight"
-              />
-              <p className="text-xs text-[#B19EEF]/75">
-                คุมเวลาเสิร์ฟ อัปเดตสถานะซิงค์เข้าจอ TV ทันที และเปิดดูสเปกตักปรุง (Portion Guide)
+              <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                จอคิวอาหารในครัว (KDS)
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-400">
+                ฟอนต์ใหญ่ชัดอ่านง่ายจากระยะไกล • ปุ่มกดขนาดใหญ่ซิงค์เข้าจอ TV ทันที
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
             <button
+              type="button"
               onClick={() => {
                 playKitchenChime();
                 showToast("ทดสอบเสียงกระดิ่งครัว (Ding!)", "info");
               }}
-              className="btn-ghost text-xs py-2 text-amber-300 border-amber-500/30"
+              className="btn-ghost text-xs sm:text-sm py-2.5 text-amber-300 border-amber-500/35"
               title="ทดสอบเสียงกระดิ่งครัว"
             >
               <BellRing className="h-4 w-4 text-amber-400" />
               กระดิ่งครัว
             </button>
 
-            <div className="flex items-center rounded-xl bg-slate-900/80 p-1 border border-white/10">
+            <div className="flex items-center rounded-xl bg-white/[0.04] p-1 border border-white/15">
               {[
-                { key: "ALL" as const, label: `ทั้งหมด (${activeTickets.length})`, dot: null },
-                { key: "COOKING" as const, label: `กำลังทำ (${cookingTickets.length})`, dot: "bg-amber-400" },
-                { key: "READY" as const, label: `เสร็จแล้ว (${readyTickets.length})`, dot: "bg-emerald-400" },
-                { key: "SERVED" as const, label: `เสิร์ฟแล้ว (${servedTickets.length})`, dot: "bg-sky-400" },
-              ].map((tab) => (
-                <button
-                  key={tab.key}
-                  onClick={() => setActiveTab(tab.key)}
-                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                    activeTab === tab.key
-                      ? "bg-emerald-500/20 text-white border border-emerald-500/40"
-                      : "text-slate-400 hover:text-slate-200 border border-transparent"
-                  }`}
-                >
-                  {tab.dot && <span className={`h-2 w-2 rounded-full ${tab.dot}`} />}
-                  {tab.label}
-                </button>
-              ))}
+                {
+                  key: "ALL" as const,
+                  label: `ค้างทำ (${activeTickets.length})`,
+                  dot: null,
+                },
+                {
+                  key: "COOKING" as const,
+                  label: `กำลังปรุง (${cookingTickets.length})`,
+                  dot: "bg-amber-400",
+                },
+                {
+                  key: "READY" as const,
+                  label: `พร้อมเสิร์ฟ (${readyTickets.length})`,
+                  dot: "bg-emerald-400",
+                },
+                {
+                  key: "SERVED" as const,
+                  label: `เสิร์ฟแล้ว (${servedTickets.length})`,
+                  dot: "bg-sky-400",
+                },
+              ].map((tab) => {
+                const active = activeTab === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    data-on-accent={active ? "true" : undefined}
+                    onClick={() => setActiveTab(tab.key)}
+                    className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs sm:text-sm font-extrabold transition ${
+                      active
+                        ? "bg-emerald-600 text-white"
+                        : "text-slate-300 hover:text-white"
+                    }`}
+                  >
+                    {tab.dot && (
+                      <span className={`h-2.5 w-2.5 rounded-full ${tab.dot}`} />
+                    )}
+                    {tab.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
 
-        {/* Tickets Grid */}
+        {/* High-Legibility Tickets Grid */}
         {displayTickets.length === 0 ? (
-          <div className="glass-card py-20 text-center">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-400 mb-4">
-              <CheckCircle2 className="h-8 w-8" />
+          <div className="glass-card py-24 text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400 mb-4">
+              <CheckCircle2 className="h-9 w-9" />
             </div>
-            <h2 className="text-lg font-bold text-white">
+            <h2 className="text-xl font-black text-white">
               {activeTab === "SERVED"
                 ? "ยังไม่มีประวัติออเดอร์ที่เสิร์ฟแล้ว"
                 : "เคลียร์ออเดอร์ในครัวครบแล้ว!"}
             </h2>
-            <p className="text-xs text-slate-400 mt-1">
-              เมื่อแคชเชียร์รับออเดอร์จากหน้า Quick POS บิลจะเด้งเข้าจอนี้แบบ Real-Time พร้อมเสียงกระดิ่ง
+            <p className="text-sm text-slate-400 mt-1.5">
+              เมื่อแคชเชียร์ยืนยันออเดอร์จาก Quick POS บิลใหม่จะเด้งเข้าจอนี้ทันทีพร้อมเสียงกระดิ่ง
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
             {displayTickets.map((ticket) => {
               const isCooking = ticket.status === "COOKING";
               const isReady = ticket.status === "READY";
               const isServed = ticket.status === "SERVED";
               const mins = minutesAgo(ticket.createdAt);
+              const isOverdue = isCooking && mins >= 15;
+              const isUrgent = isCooking && mins >= 10 && mins < 15;
               const isTakeaway =
                 ticket.orderType.includes("กลับบ้าน") ||
                 ticket.tableNumber.toLowerCase().includes("takeaway");
 
-              const borderClass = isCooking
-                ? "border-amber-500/45 shadow-glow-amber"
+              const cardBorderClass = isOverdue
+                ? "border-2 border-rose-500 shadow-glow-rose"
+                : isUrgent
+                ? "border-2 border-orange-500"
+                : isCooking
+                ? "border-2 border-amber-500/60"
                 : isReady
-                ? "border-emerald-500/40 shadow-glow"
-                : "border-sky-500/35";
+                ? "border-2 border-emerald-500/70"
+                : "border border-sky-500/40";
+
+              const headerBgClass = isOverdue
+                ? "bg-rose-500/20"
+                : isUrgent
+                ? "bg-orange-500/20"
+                : isCooking
+                ? "bg-amber-500/15"
+                : isReady
+                ? "bg-emerald-500/15"
+                : "bg-sky-500/15";
 
               return (
                 <div
                   key={ticket.id}
-                  className={`rounded-2xl bg-gradient-to-b from-[#130C27]/94 to-[#0B0619]/97 [contain:layout_paint] border flex flex-col overflow-hidden ${borderClass}`}
+                  className={`glass-card flex flex-col overflow-hidden ${cardBorderClass}`}
                 >
-                  {/* Ticket Header */}
+                  {/* Large High-Contrast Ticket Header */}
                   <div
-                    className={`px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2 ${
-                      isCooking
-                        ? "bg-amber-500/10"
-                        : isReady
-                        ? "bg-emerald-500/10"
-                        : "bg-sky-500/10"
-                    }`}
+                    className={`px-4 py-3.5 border-b border-white/10 flex items-center justify-between gap-2 ${headerBgClass}`}
                   >
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="rounded-lg bg-slate-800 border border-white/10 px-2.5 py-1 text-xs font-extrabold text-white">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <span className="text-xl font-black tracking-tight text-white">
                         #{ticket.orderNumber}
                       </span>
                       <span
-                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold border ${
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs sm:text-sm font-extrabold border ${
                           isTakeaway
-                            ? "bg-sky-500/15 border-sky-500/40 text-sky-300"
-                            : "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                            ? "bg-sky-500/20 border-sky-500/45 text-sky-300"
+                            : "bg-emerald-500/20 border-emerald-500/45 text-emerald-300"
                         }`}
                       >
                         {isTakeaway ? (
-                          <ShoppingBag className="h-3 w-3" />
+                          <ShoppingBag className="h-4 w-4" />
                         ) : (
-                          <Utensils className="h-3 w-3" />
+                          <Utensils className="h-4 w-4" />
                         )}
                         {isTakeaway ? "กลับบ้าน" : ticket.tableNumber}
                       </span>
-                      <span className="text-[11px] text-slate-400">
+                      <span className="text-xs font-semibold text-slate-400">
                         {formatThaiTime(ticket.createdAt)}
                       </span>
                     </div>
 
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                        isCooking
-                          ? mins > 15
-                            ? "bg-rose-500/20 text-rose-300"
-                            : "bg-amber-500/20 text-amber-300"
+                      data-on-accent={isOverdue ? "true" : undefined}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${
+                        isOverdue
+                          ? "bg-rose-600 text-white animate-pulse"
+                          : isUrgent
+                          ? "bg-orange-500/25 border border-orange-500/50 text-amber-300"
+                          : isCooking
+                          ? "bg-amber-500/20 text-amber-300"
                           : isReady
                           ? "bg-emerald-500/20 text-emerald-300"
                           : "bg-sky-500/20 text-sky-300"
                       }`}
                     >
-                      <Clock className="h-3 w-3" />
-                      {isCooking
-                        ? `${mins} นาทีที่แล้ว`
+                      <Clock className="h-3.5 w-3.5" />
+                      {isOverdue
+                        ? `เร่งด่วน! ${mins} นาที`
+                        : isCooking
+                        ? `${mins} นาที`
                         : isReady
-                        ? "ปรุงเสร็จแล้ว"
+                        ? "พร้อมเสิร์ฟ"
                         : "เสิร์ฟแล้ว"}
                     </span>
                   </div>
 
-                  {/* Dishes List */}
-                  <div className="flex-1 p-4 space-y-2.5">
+                  {/* Large Scannable Dishes List */}
+                  <div className="flex-1 p-4 space-y-3.5">
                     {ticket.items.map((item, idx) => (
                       <div
                         key={`${ticket.id}_${item.recipeId}_${idx}`}
-                        className="flex items-center justify-between gap-2.5 pb-2.5 border-b border-white/[0.06] last:border-b-0 last:pb-0"
+                        className="flex items-start justify-between gap-3 pb-3.5 border-b border-white/[0.08] last:border-b-0 last:pb-0"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs font-extrabold text-[#00F5A0]">
+                        <div className="flex items-start gap-3 min-w-0">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/45 text-base font-black text-[#00F5A0] tabular-nums">
                             {item.quantity}x
                           </span>
                           <div className="min-w-0">
-                            <p className="text-xs font-bold text-slate-100 leading-snug">
+                            <p className="text-base sm:text-lg font-extrabold text-white leading-snug">
                               {item.recipeName}
                             </p>
                             {item.note && (
-                              <p className="text-[11px] text-amber-300 mt-0.5">
-                                หมายเหตุ: {item.note}
-                              </p>
+                              <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-amber-500/20 border border-amber-500/50 px-2.5 py-1 text-xs sm:text-sm font-extrabold text-amber-300">
+                                <AlertCircle className="h-4 w-4 shrink-0" />
+                                <span>{item.note}</span>
+                              </div>
                             )}
                           </div>
                         </div>
 
                         <button
+                          type="button"
                           onClick={() =>
                             openPortionGuide(item.recipeId, item.recipeName)
                           }
-                          className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-white/5 border border-emerald-500/35 px-2.5 py-1 text-[11px] font-bold text-[#00F5A0] hover:bg-emerald-500/15 transition"
+                          className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-white/[0.06] border border-emerald-500/40 px-3 py-2 text-xs font-extrabold text-[#00F5A0] hover:bg-emerald-500/20 transition"
                         >
-                          <Scale className="h-3 w-3" />
+                          <Scale className="h-4 w-4" />
                           สเปก
                         </button>
                       </div>
                     ))}
                   </div>
 
-                  {/* Action Buttons */}
-                  <div className="p-3 border-t border-white/10 bg-slate-950/40 flex items-center gap-2">
+                  {/* Oversized Touch-Friendly Kitchen Action Buttons */}
+                  <div className="p-3.5 border-t border-white/10 bg-white/[0.02] flex items-center gap-2.5">
                     {isServed ? (
                       <>
-                        <div className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-sky-500/15 border border-sky-500/35 py-2 text-xs font-bold text-sky-300">
-                          <CheckCircle2 className="h-4 w-4" />
-                          เสิร์ฟถึงโต๊ะแล้ว (Completed)
+                        <div className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-sky-500/15 border border-sky-500/40 py-3 text-sm font-extrabold text-sky-300">
+                          <CheckCircle2 className="h-5 w-5" />
+                          เสิร์ฟถึงโต๊ะแล้ว
                         </div>
                         <button
+                          type="button"
                           onClick={async () => {
                             const ok = await updateTicketStatus(
                               ticket.id,
@@ -257,21 +298,44 @@ export default function KdsPage() {
                             );
                             if (ok) {
                               showToast(
-                                `ย้าย #${ticket.orderNumber} กลับไปทำครัวใหม่`,
+                                `ย้าย #${ticket.orderNumber} กลับไปปรุงใหม่`,
                                 "info"
                               );
                             }
                           }}
-                          className="rounded-xl border border-amber-500/50 p-2 text-amber-400 hover:bg-amber-500/15 transition"
-                          title="ย้ายกลับไปทำครัว"
+                          className="rounded-xl border border-amber-500/50 p-3 text-amber-400 hover:bg-amber-500/15 transition"
+                          title="ย้ายกลับไปปรุงในครัว"
+                          aria-label="ย้ายกลับไปปรุงในครัว"
                         >
-                          <RotateCcw className="h-4 w-4" />
+                          <RotateCcw className="h-5 w-5" />
                         </button>
                       </>
+                    ) : isCooking ? (
+                      <button
+                        type="button"
+                        data-on-accent="true"
+                        onClick={async () => {
+                          const ok = await updateTicketStatus(
+                            ticket.id,
+                            "READY",
+                            ticket.orderNumber
+                          );
+                          if (ok) {
+                            showToast(
+                              `ออเดอร์ #${ticket.orderNumber} ปรุงเสร็จพร้อมเสิร์ฟแล้ว!`,
+                              "success"
+                            );
+                          }
+                        }}
+                        className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] py-3.5 text-base font-black text-white shadow-sm transition"
+                      >
+                        <CheckCircle2 className="h-5 w-5 stroke-[2.5]" />
+                        ปรุงเสร็จพร้อมเสิร์ฟ (DONE)
+                      </button>
                     ) : (
                       <>
                         <button
-                          disabled={isCooking}
+                          type="button"
                           onClick={async () => {
                             const ok = await updateTicketStatus(
                               ticket.id,
@@ -280,64 +344,37 @@ export default function KdsPage() {
                             );
                             if (ok) {
                               showToast(
-                                `ออเดอร์ #${ticket.orderNumber} กำลังปรุงอาหาร`,
+                                `ย้าย #${ticket.orderNumber} กลับไปสถานะกำลังปรุง`,
                                 "info"
                               );
                             }
                           }}
-                          className={`flex-1 rounded-xl py-2 text-xs font-bold border transition ${
-                            isCooking
-                              ? "bg-amber-500/20 border-amber-500 text-amber-300"
-                              : "bg-transparent border-white/15 text-amber-300 hover:bg-amber-500/10"
-                          }`}
+                          className="rounded-xl border border-amber-500/50 px-3.5 py-3.5 text-xs font-extrabold text-amber-400 hover:bg-amber-500/15 transition"
+                          title="ย้ายกลับไปกำลังปรุง"
                         >
-                          กำลังทำ
+                          <RotateCcw className="h-5 w-5" />
                         </button>
-
                         <button
-                          disabled={!isCooking}
+                          type="button"
+                          data-on-accent="true"
                           onClick={async () => {
                             const ok = await updateTicketStatus(
                               ticket.id,
-                              "READY",
+                              "SERVED",
                               ticket.orderNumber
                             );
                             if (ok) {
                               showToast(
-                                `ออเดอร์ #${ticket.orderNumber} ปรุงเสร็จพร้อมเสิร์ฟแล้ว!`,
+                                `ออเดอร์ #${ticket.orderNumber} เสิร์ฟเรียบร้อยแล้ว!`,
                                 "success"
                               );
                             }
                           }}
-                          className={`flex-1 rounded-xl py-2 text-xs font-bold transition ${
-                            isCooking
-                              ? "bg-emerald-500 text-[#0B0F19] hover:brightness-110"
-                              : "bg-emerald-500/15 text-emerald-400 cursor-default"
-                          }`}
+                          className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-500 active:scale-[0.99] py-3.5 text-base font-black text-white shadow-sm transition"
                         >
-                          เสร็จแล้ว (Done)
+                          <CheckCircle2 className="h-5 w-5 stroke-[2.5]" />
+                          ยืนยันเสิร์ฟถึงโต๊ะแล้ว (SERVED)
                         </button>
-
-                        {isReady && (
-                          <button
-                            onClick={async () => {
-                              const ok = await updateTicketStatus(
-                                ticket.id,
-                                "SERVED",
-                                ticket.orderNumber
-                              );
-                              if (ok) {
-                                showToast(
-                                  `ออเดอร์ #${ticket.orderNumber} เสิร์ฟเรียบร้อยแล้ว!`,
-                                  "success"
-                                );
-                              }
-                            }}
-                            className="flex-1 rounded-xl bg-sky-400 py-2 text-xs font-extrabold text-[#0B0F19] hover:brightness-110 transition"
-                          >
-                            เสิร์ฟแล้ว
-                          </button>
-                        )}
                       </>
                     )}
                   </div>

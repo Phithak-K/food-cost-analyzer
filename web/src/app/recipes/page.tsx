@@ -17,7 +17,7 @@ import {
   Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { BlurText, CountUp, SpotlightCard } from "@/components/reactbits";
+import { SpotlightCard } from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import { formatCurrency, formatPercent } from "@/lib/formatters";
@@ -88,11 +88,10 @@ export default function RecipesPage() {
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <BlurText
-              text="สูตรอาหารและต้นทุนมาตรฐาน (Recipes & BOM)"
-              className="text-2xl font-black text-white tracking-tight"
-            />
-            <p className="text-xs text-[#B19EEF]/75 mt-0.5">
+            <h1 className="text-2xl font-black text-white tracking-tight">
+              สูตรอาหารและต้นทุนมาตรฐาน (Recipes & BOM)
+            </h1>
+            <p className="text-xs text-slate-400 mt-0.5">
               จัดการสูตรอาหารทั้ง {recipes.length} เมนู สลับมุมมองการ์ด/ตาราง และเรียงดูเมนูต้นทุนสูงได้ทันที
             </p>
           </div>
@@ -119,8 +118,8 @@ export default function RecipesPage() {
                 <span>เมนูทั้งหมด</span>
                 <UtensilsCrossed className="h-4 w-4 text-[#B19EEF]" />
               </div>
-              <p className="mt-2 text-2xl font-black text-white">
-                <CountUp to={stats.total} suffix=" เมนู" />
+              <p className="mt-2 text-2xl font-black text-white tabular-nums">
+                {stats.total} เมนู
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">
                 แสดงผล {filtered.length} เมนู
@@ -136,8 +135,8 @@ export default function RecipesPage() {
               <span>พร้อมขาย (In Stock)</span>
               <CheckCircle2 className="h-4 w-4 text-[#00F5A0]" />
             </div>
-            <p className="mt-2 text-2xl font-black text-[#00F5A0]">
-              <CountUp to={stats.cookable} suffix=" เมนู" />
+            <p className="mt-2 text-2xl font-black text-[#00F5A0] tabular-nums">
+              {stats.cookable} เมนู
             </p>
             <p className="text-[11px] text-slate-400 mt-0.5">
               วัตถุดิบเพียงพอตามสูตร BOM
@@ -165,8 +164,8 @@ export default function RecipesPage() {
                 <span>เกินเป้า Food Cost %</span>
                 <Percent className="h-4 w-4 text-amber-400" />
               </div>
-              <p className="mt-2 text-2xl font-black text-amber-300">
-                <CountUp to={stats.overTarget} suffix=" เมนู" />
+              <p className="mt-2 text-2xl font-black text-amber-300 tabular-nums">
+                {stats.overTarget} เมนู
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">
                 คลิกเพื่อตรวจสูตรที่ต้องปรับราคา/ปริมาณ
@@ -195,8 +194,8 @@ export default function RecipesPage() {
                 <span>วัตถุดิบหมด (Out of Stock)</span>
                 <AlertTriangle className="h-4 w-4 text-rose-400" />
               </div>
-              <p className="mt-2 text-2xl font-black text-rose-400">
-                <CountUp to={stats.outOfStock} suffix=" เมนู" />
+              <p className="mt-2 text-2xl font-black text-rose-400 tabular-nums">
+                {stats.outOfStock} เมนู
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">
                 คลิกเพื่อดูเมนูที่ต้องเติมสต็อก
