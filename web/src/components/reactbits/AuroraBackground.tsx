@@ -1,7 +1,5 @@
 "use client";
 
-import React from "react";
-
 interface AuroraBackgroundProps {
   /** Intensity of the aurora waves: "hero" for login/TV (animated), "subtle" for app workspace (static, zero redraw cost) */
   variant?: "hero" | "subtle";

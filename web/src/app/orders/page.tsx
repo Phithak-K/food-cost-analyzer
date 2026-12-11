@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Ban,
   ChevronDown,
@@ -9,6 +9,7 @@ import {
   Receipt,
   RefreshCw,
   RotateCcw,
+  Search,
   ShoppingBag,
   TrendingUp,
   Utensils,
@@ -19,7 +20,7 @@ import { VoidOrderModal } from "@/components/VoidOrderModal";
 import { BlurText, CountUp, SpotlightCard } from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
-import { formatCurrency, formatPercent, formatThaiTime } from "@/lib/formatters";
+import { formatCurrency, formatThaiTime } from "@/lib/formatters";
 import type { OrderRecord } from "@/types";
 
 export default function SalesHistoryPage() {
@@ -35,7 +36,29 @@ export default function SalesHistoryPage() {
   });
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [voidTarget, setVoidTarget] = useState<OrderRecord | null>(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<
+    "ALL" | "ACTIVE" | "CANCELLED" | "DINE_IN" | "TAKEAWAY"
+  >("ALL");
   const [loading, setLoading] = useState(true);
+
+  const filteredOrders = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return orders.filter((o) => {
+      const isCancelled = o.status === "CANCELLED";
+      const isTakeaway = o.orderType.includes("กลับบ้าน");
+      if (statusFilter === "ACTIVE" && isCancelled) return false;
+      if (statusFilter === "CANCELLED" && !isCancelled) return false;
+      if (statusFilter === "DINE_IN" && isTakeaway) return false;
+      if (statusFilter === "TAKEAWAY" && !isTakeaway) return false;
+      if (!q) return true;
+      return (
+        o.orderNumber.toLowerCase().includes(q) ||
+        o.tableNumber.toLowerCase().includes(q) ||
+        o.items.some((it) => it.recipeName.toLowerCase().includes(q))
+      );
+    });
+  }, [orders, search, statusFilter]);
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -150,9 +173,50 @@ export default function SalesHistoryPage() {
           </SpotlightCard>
         </div>
 
+        {/* Search & Filter Bar */}
+        <div className="glass-card p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {[
+              { key: "ALL" as const, label: `ทั้งหมด (${orders.length})` },
+              { key: "ACTIVE" as const, label: `บิลสำเร็จ (${summary.activeCount})` },
+              { key: "CANCELLED" as const, label: `ยกเลิกแล้ว (${summary.cancelledCount})` },
+              { key: "DINE_IN" as const, label: "ทานที่ร้าน" },
+              { key: "TAKEAWAY" as const, label: "กลับบ้าน" },
+            ].map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => setStatusFilter(f.key)}
+                className={`rounded-full px-3 py-1 text-xs font-bold border transition ${
+                  statusFilter === f.key
+                    ? "bg-[#5227FF]/25 border-[#B19EEF]/60 text-white"
+                    : "bg-white/[0.03] border-white/10 text-slate-400 hover:text-white"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="ค้นหาเลขบิล, โต๊ะ หรือชื่อเมนู..."
+              className="input-dark pl-9 py-1.5 text-xs"
+            />
+          </div>
+        </div>
+
         {/* Orders List */}
         <div className="space-y-3">
-          {orders.map((order) => {
+          {filteredOrders.length === 0 ? (
+            <div className="glass-card py-12 text-center text-sm text-slate-400">
+              ไม่พบรายการบิลที่ตรงกับเงื่อนไขการค้นหา
+            </div>
+          ) : (
+            filteredOrders.map((order) => {
             const expanded = expandedId === order.id;
             const isTakeaway = order.orderType.includes("กลับบ้าน");
             const isCancelled = order.status === "CANCELLED";
@@ -287,7 +351,8 @@ export default function SalesHistoryPage() {
                 )}
               </div>
             );
-          })}
+          })
+          )}
         </div>
       </div>
 

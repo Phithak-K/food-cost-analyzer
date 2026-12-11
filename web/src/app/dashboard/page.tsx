@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -16,10 +16,12 @@ import {
   ZAxis,
 } from "recharts";
 import {
+  ArrowUpDown,
   Download,
   Flame,
   Puzzle,
   RefreshCw,
+  Search,
   Star,
   TrendingDown,
   TrendingUp,
@@ -52,6 +54,10 @@ export default function DashboardPage() {
   const [selectedQuadrant, setSelectedQuadrant] = useState<
     "ALL" | MenuMatrixItem["quadrant"]
   >("ALL");
+  const [tableSearch, setTableSearch] = useState("");
+  const [tableSort, setTableSort] = useState<
+    "PROFIT_DESC" | "FC_DESC" | "UNITS_DESC" | "MARGIN_DESC"
+  >("PROFIT_DESC");
 
   const loadMatrix = useCallback(async () => {
     setLoading(true);
@@ -106,10 +112,28 @@ export default function DashboardPage() {
     showToast("ส่งออกรายงาน Menu Matrix CSV สำเร็จ", "success");
   };
 
-  const filteredItems =
-    matrix?.items.filter(
-      (i) => selectedQuadrant === "ALL" || i.quadrant === selectedQuadrant
-    ) || [];
+  const filteredItems = useMemo(() => {
+    const q = tableSearch.trim().toLowerCase();
+    const list =
+      matrix?.items.filter((i) => {
+        const matchQuad =
+          selectedQuadrant === "ALL" || i.quadrant === selectedQuadrant;
+        const matchQuery =
+          !q ||
+          i.name.toLowerCase().includes(q) ||
+          i.category.toLowerCase().includes(q);
+        return matchQuad && matchQuery;
+      }) || [];
+
+    return [...list].sort((a, b) => {
+      if (tableSort === "FC_DESC")
+        return b.foodCostPercentage - a.foodCostPercentage;
+      if (tableSort === "UNITS_DESC") return b.unitsSold - a.unitsSold;
+      if (tableSort === "MARGIN_DESC")
+        return b.contributionMargin - a.contributionMargin;
+      return b.totalProfit - a.totalProfit;
+    });
+  }, [matrix, selectedQuadrant, tableSearch, tableSort]);
 
   return (
     <AppShell>
@@ -492,27 +516,61 @@ export default function DashboardPage() {
 
         {/* Matrix Ranking Table */}
         <div className="glass-card overflow-hidden">
-          <div className="px-5 py-4 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+          <div className="px-5 py-4 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-bold text-white">
                 ตารางจัดอันดับประสิทธิภาพเมนู ({filteredItems.length} รายการ)
               </h2>
               <p className="text-xs text-slate-400">
-                คลิกการ์ด Quadrant ด้านบนเพื่อกรองเฉพาะกลุ่มเมนูที่ต้องการวิเคราะห์
+                คลิกการ์ด Quadrant ด้านบน หรือค้นหาและเรียงลำดับเมนูเพื่อวิเคราะห์จุดทำกำไร
               </p>
             </div>
-            {selectedQuadrant !== "ALL" && (
-              <button
-                onClick={() => setSelectedQuadrant("ALL")}
-                className="btn-ghost text-xs py-1.5"
-              >
-                แสดงทุกกลุ่ม
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-56">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={tableSearch}
+                  onChange={(e) => setTableSearch(e.target.value)}
+                  placeholder="ค้นหาชื่อเมนู / หมวด..."
+                  className="input-dark pl-8 py-1.5 text-xs"
+                />
+              </div>
+              <div className="relative">
+                <ArrowUpDown className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#B19EEF]" />
+                <select
+                  value={tableSort}
+                  onChange={(e) =>
+                    setTableSort(
+                      e.target.value as
+                        | "PROFIT_DESC"
+                        | "FC_DESC"
+                        | "UNITS_DESC"
+                        | "MARGIN_DESC"
+                    )
+                  }
+                  aria-label="เรียงลำดับตาราง Matrix"
+                  className="rounded-xl bg-[#130B28] border border-[#B19EEF]/25 pl-8 pr-3 py-1.5 text-xs font-semibold text-slate-200 focus:outline-none focus:border-violet-400"
+                >
+                  <option value="PROFIT_DESC">กำไรรวม/เดือน สูงสุด</option>
+                  <option value="FC_DESC">Food Cost % สูงสุด</option>
+                  <option value="UNITS_DESC">ยอดขาย/เดือน สูงสุด</option>
+                  <option value="MARGIN_DESC">กำไร/จาน สูงสุด</option>
+                </select>
+              </div>
+              {selectedQuadrant !== "ALL" && (
+                <button
+                  onClick={() => setSelectedQuadrant("ALL")}
+                  className="btn-ghost text-xs py-1.5"
+                >
+                  แสดงทุกกลุ่ม
+                </button>
+              )}
+            </div>
           </div>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto max-h-[540px] overflow-y-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-white/[0.03] text-slate-400 uppercase text-[11px]">
+              <thead className="sticky top-0 z-10 bg-[#120A24] text-slate-300 uppercase text-[11px] border-b border-[#B19EEF]/15">
                 <tr>
                   <th className="px-5 py-3">ชื่อเมนู</th>
                   <th className="px-4 py-3">กลุ่ม Matrix</th>
