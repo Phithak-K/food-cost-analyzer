@@ -14,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { BlurText } from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import {
@@ -195,12 +196,15 @@ function RecipeBuilderInner() {
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div>
-            <h1 className="text-xl font-extrabold text-white">
-              {editId
-                ? "แก้ไขสูตรอาหาร & ต้นทุน (Edit Recipe)"
-                : "สร้างสูตรอาหาร & คำนวณต้นทุนสด (Live Recipe Builder)"}
-            </h1>
-            <p className="text-xs text-slate-400">
+            <BlurText
+              text={
+                editId
+                  ? "แก้ไขสูตรอาหาร & ต้นทุน (Edit Recipe)"
+                  : "สร้างสูตรอาหาร & คำนวณต้นทุนสด (Live Recipe Builder)"
+              }
+              className="text-xl font-black text-white tracking-tight"
+            />
+            <p className="text-xs text-[#B19EEF]/75">
               คำนวณ Yield % และ Food Cost % ทันทีที่เพิ่มวัตถุดิบหรือปรับราคาขาย
             </p>
           </div>

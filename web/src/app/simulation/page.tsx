@@ -10,6 +10,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { BlurText, SpotlightCard } from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import { formatCurrency, formatPercent } from "@/lib/formatters";
@@ -84,11 +85,12 @@ export default function WhatIfSimulationPage() {
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-extrabold text-white">
-              จำลองความผันผวนราคาต้นทุน (What-If Price Shock Simulator)
-            </h1>
-            <p className="text-xs text-slate-400 mt-1">
-              ทดลองปรับราคาตลาดวัตถุดิบโดยไม่กระทบข้อมูลจริง เพื่อดูผลกระทบต่อกำไรรายเดือนและเมนูที่ทะลุเกณฑ์ {threshold}%
+            <BlurText
+              text="จำลองความผันผวนราคาต้นทุน (What-If Price Shock Simulator)"
+              className="text-2xl font-black text-white tracking-tight"
+            />
+            <p className="text-xs text-[#B19EEF]/75 mt-1">
+              ทดลองปรับราคาตลาดวัตถุดิบครบทั้ง {ingredients.length} รายการโดยไม่กระทบข้อมูลจริง เพื่อดูผลกระทบต่อกำไรรายเดือนและเมนูที่ทะลุเกณฑ์ {threshold}%
             </p>
           </div>
           <button onClick={resetAll} className="btn-ghost text-xs">
@@ -99,7 +101,10 @@ export default function WhatIfSimulationPage() {
 
         {/* Summary Impact Banner */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div className="glass-card p-5">
+          <SpotlightCard
+            className="p-5"
+            spotlightColor="rgba(82, 39, 255, 0.22)"
+          >
             <p className="text-xs text-slate-400">ผลกระทบกำไรสุทธิต่อเดือน</p>
             <p
               className={`mt-2 text-2xl font-black flex items-center gap-1.5 ${
@@ -124,11 +129,14 @@ export default function WhatIfSimulationPage() {
             <p className="text-[11px] text-slate-500 mt-1">
               {loading ? "กำลังจำลอง..." : "คำนวณแบบ Real-Time ผ่าน FastAPI"}
             </p>
-          </div>
+          </SpotlightCard>
 
-          <div className="glass-card p-5">
+          <SpotlightCard
+            className="p-5"
+            spotlightColor="rgba(177, 158, 239, 0.20)"
+          >
             <p className="text-xs text-slate-400">Food Cost % ทั้งร้าน (เดิม → ใหม่)</p>
-            <p className="mt-2 text-2xl font-extrabold text-white">
+            <p className="mt-2 text-2xl font-black text-white">
               {summary
                 ? `${summary.oldOverallCostPercentage.toFixed(1)}% → ${summary.newOverallCostPercentage.toFixed(1)}%`
                 : "—"}
@@ -137,7 +145,7 @@ export default function WhatIfSimulationPage() {
               className={`text-[11px] mt-1 font-bold ${
                 (summary?.costPercentageDifference ?? 0) > 0
                   ? "text-rose-400"
-                  : "text-emerald-400"
+                  : "text-[#00F5A0]"
               }`}
             >
               เปลี่ยนแปลง{" "}
@@ -145,27 +153,33 @@ export default function WhatIfSimulationPage() {
                 ? `${summary.costPercentageDifference >= 0 ? "+" : ""}${summary.costPercentageDifference.toFixed(2)}%`
                 : "0%"}
             </p>
-          </div>
+          </SpotlightCard>
 
-          <div className="glass-card p-5">
+          <SpotlightCard
+            className="p-5"
+            spotlightColor="rgba(245, 158, 11, 0.20)"
+          >
             <p className="text-xs text-slate-400">เมนูที่ได้รับผลกระทบ</p>
-            <p className="mt-2 text-2xl font-extrabold text-amber-300">
+            <p className="mt-2 text-2xl font-black text-amber-300">
               {summary?.impactedRecipesCount ?? 0} เมนู
             </p>
             <p className="text-[11px] text-slate-500 mt-1">
               ใช้วัตถุดิบที่กำลังจำลองราคา
             </p>
-          </div>
+          </SpotlightCard>
 
-          <div className="glass-card p-5 border-rose-500/30">
+          <SpotlightCard
+            className="p-5 border-rose-500/30"
+            spotlightColor="rgba(244, 63, 94, 0.22)"
+          >
             <p className="text-xs text-slate-400">เมนูทะลุเกณฑ์วิกฤตใหม่ (&gt;{threshold}%)</p>
-            <p className="mt-2 text-2xl font-extrabold text-rose-400">
+            <p className="mt-2 text-2xl font-black text-rose-400">
               +{summary?.newlyCriticalRecipesCount ?? 0} เมนู
             </p>
             <p className="text-[11px] text-slate-500 mt-1">
               รวมเกินเกณฑ์ทั้งหมด {summary?.totalCriticalRecipesCount ?? 0} เมนู
             </p>
-          </div>
+          </SpotlightCard>
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">

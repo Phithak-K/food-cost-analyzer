@@ -17,6 +17,7 @@ import {
   IngredientFormModal,
 } from "@/components/IngredientFormModal";
 import { RestockIngredientModal } from "@/components/RestockIngredientModal";
+import { BlurText, StarBorder } from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import { formatCurrency } from "@/lib/formatters";
@@ -77,22 +78,23 @@ export default function IngredientsPage() {
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-extrabold text-white">
-              คลังวัตถุดิบ & Yield Management (Inventory)
-            </h1>
-            <p className="text-xs text-slate-400 mt-0.5">
-              ทั้งหมด {ingredients.length} รายการ • ตัดสต็อกอัตโนมัติทุกครั้งที่มีออเดอร์จาก POS
+            <BlurText
+              text="คลังวัตถุดิบ & Yield Management (Inventory)"
+              className="text-2xl font-black text-white tracking-tight"
+            />
+            <p className="text-xs text-[#B19EEF]/75 mt-0.5">
+              ทั้งหมด {ingredients.length} รายการ • ตัดสต็อกอัตโนมัติทุกครั้งที่มีออเดอร์จาก POS (ความละเอียด 1 กรัม)
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
             <Link href="/stock-movements" className="btn-ghost text-xs">
-              <History className="h-4 w-4 text-emerald-400" />
+              <History className="h-4 w-4 text-[#B19EEF]" />
               ประวัติเข้า-ออกคลัง
             </Link>
-            <button onClick={openAddModal} className="btn-primary text-xs">
-              <Plus className="h-4 w-4" />
+            <StarBorder onClick={openAddModal} color="#00F5A0">
+              <Plus className="h-4 w-4 text-[#00F5A0]" />
               เพิ่มวัตถุดิบใหม่
-            </button>
+            </StarBorder>
           </div>
         </div>
 

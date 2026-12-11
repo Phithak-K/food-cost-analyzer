@@ -17,6 +17,11 @@ import {
   VolumeX,
 } from "lucide-react";
 import { ManagerPinModal } from "@/components/ManagerPinModal";
+import {
+  AuroraBackground,
+  ParticlesCanvas,
+  ShinyText,
+} from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { playKitchenChime } from "@/lib/formatters";
 import type { KdsTicket } from "@/types";
@@ -100,7 +105,7 @@ export default function BigScreenDisplayPage() {
   };
 
   const renderRunnerPanel = () => (
-    <div className="flex flex-col h-full bg-[#090E1A]">
+    <div className="flex flex-col h-full bg-[#080316]/92">
       <div className="px-6 py-4 bg-sky-500/10 border-b border-sky-500/25 flex items-center justify-between">
         <div className="flex items-center gap-2.5 text-sky-300 font-extrabold text-base">
           <Utensils className="h-5 w-5" />
@@ -201,18 +206,21 @@ export default function BigScreenDisplayPage() {
   );
 
   return (
-    <div className="min-h-screen bg-[#070B14] text-white flex flex-col">
+    <div className="relative min-h-screen bg-[#060010] text-white flex flex-col overflow-hidden">
+      <AuroraBackground variant="hero" />
+      <ParticlesCanvas count={20} />
+
       {/* Top TV Header */}
-      <header className="h-16 px-5 bg-[#0F172A] border-b border-white/10 flex items-center justify-between gap-4">
+      <header className="relative z-10 h-16 px-5 bg-[#090415]/90 backdrop-blur-md border-b border-[#B19EEF]/[0.14] flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/20 border border-sky-500/40 text-sky-400">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#5227FF]/35 to-sky-500/25 border border-[#B19EEF]/40 text-[#B19EEF] shadow-glow-purple">
             <Monitor className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-base font-extrabold leading-tight">
-              MenuEng TV Live Display
+            <h1 className="text-base font-black leading-tight">
+              <ShinyText text="MenuEng TV Live Display" speed={4.5} />
             </h1>
-            <p className="text-xs font-mono text-sky-400">{clock || "--:--:--"}</p>
+            <p className="text-xs font-mono text-[#00F5A0]">{clock || "--:--:--"}</p>
           </div>
         </div>
 
@@ -284,7 +292,7 @@ export default function BigScreenDisplayPage() {
       </header>
 
       {/* Main Split Board */}
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12">
+      <div className="relative z-10 flex-1 grid grid-cols-1 lg:grid-cols-12">
         {mode !== "RUNNER" && (
           <>
             {/* Preparing Column */}

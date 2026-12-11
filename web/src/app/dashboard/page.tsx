@@ -27,6 +27,12 @@ import {
   Percent,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import {
+  BlurText,
+  CountUp,
+  SpotlightCard,
+  StarBorder,
+} from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import { formatCurrency, formatNumber, formatPercent } from "@/lib/formatters";
@@ -111,11 +117,12 @@ export default function DashboardPage() {
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-extrabold text-white tracking-tight">
-              ภาพรวมธุรกิจ & Menu Engineering Matrix
-            </h1>
-            <p className="text-xs text-slate-400 mt-1">
-              วิเคราะห์ความสามารถในการทำกำไรตามหลัก Kasavana & Smith คำนวณสดจาก Python FastAPI
+            <BlurText
+              text="ภาพรวมธุรกิจ & Menu Engineering Matrix"
+              className="text-2xl font-black text-white tracking-tight"
+            />
+            <p className="text-xs text-[#B19EEF]/75 mt-1">
+              วิเคราะห์ความสามารถในการทำกำไรตามหลัก Kasavana & Smith (70% Rule & Weighted Avg CM) คำนวณสดจาก Python FastAPI
             </p>
           </div>
           <div className="flex items-center gap-2.5">
@@ -123,101 +130,133 @@ export default function DashboardPage() {
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
               รีเฟรชข้อมูล
             </button>
-            <button onClick={exportCsv} className="btn-primary text-xs">
-              <Download className="h-4 w-4" />
+            <StarBorder onClick={exportCsv} color="#B19EEF">
+              <Download className="h-4 w-4 text-[#00F5A0]" />
               Export CSV Report
-            </button>
+            </StarBorder>
           </div>
         </div>
 
-        {/* KPI Cards */}
+        {/* Magic Bento KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div className="glass-card glass-card-hover p-5">
+          <SpotlightCard
+            className="p-5 hover:-translate-y-0.5"
+            spotlightColor="rgba(82, 39, 255, 0.24)"
+            borderGlowColor="rgba(177, 158, 239, 0.55)"
+          >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400">
+              <span className="text-xs font-semibold text-[#B19EEF]/80">
                 รายได้คาดการณ์ต่อเดือน
               </span>
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#5227FF]/20 border border-[#B19EEF]/30 text-[#B19EEF]">
                 <Wallet className="h-4 w-4" />
               </div>
             </div>
-            <p className="mt-3 text-2xl font-extrabold text-white">
-              {matrix ? formatCurrency(matrix.totalRevenue) : "—"}
+            <p className="mt-3 text-2xl font-black text-white">
+              {matrix ? <CountUp to={matrix.totalRevenue} prefix="฿" /> : "—"}
             </p>
-            <p className="mt-1 text-[11px] text-emerald-400 font-semibold">
+            <p className="mt-1 text-[11px] text-[#00F5A0] font-semibold">
               จากทั้งหมด {matrix?.items.length ?? 0} เมนูในระบบ
             </p>
-          </div>
+          </SpotlightCard>
 
-          <div className="glass-card glass-card-hover p-5">
+          <SpotlightCard
+            className="p-5 hover:-translate-y-0.5"
+            spotlightColor="rgba(0, 245, 160, 0.20)"
+            borderGlowColor="rgba(0, 245, 160, 0.55)"
+          >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400">
+              <span className="text-xs font-semibold text-[#B19EEF]/80">
                 กำไรขั้นต้นรวม (Gross Profit)
               </span>
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#00F5A0]/15 text-[#00F5A0]">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#00F5A0]/15 border border-[#00F5A0]/30 text-[#00F5A0]">
                 <TrendingUp className="h-4 w-4" />
               </div>
             </div>
-            <p className="mt-3 text-2xl font-extrabold text-[#00F5A0]">
-              {matrix ? formatCurrency(matrix.totalGrossProfit) : "—"}
+            <p className="mt-3 text-2xl font-black text-[#00F5A0]">
+              {matrix ? (
+                <CountUp to={matrix.totalGrossProfit} prefix="฿" />
+              ) : (
+                "—"
+              )}
             </p>
             <p className="mt-1 text-[11px] text-slate-400">
-              กำไรเฉลี่ย {matrix ? formatCurrency(matrix.averageContributionMargin) : "—"} / จาน
+              Weighted CM{" "}
+              {matrix ? formatCurrency(matrix.averageContributionMargin) : "—"} / จาน
             </p>
-          </div>
+          </SpotlightCard>
 
-          <div className="glass-card glass-card-hover p-5">
+          <SpotlightCard
+            className="p-5 hover:-translate-y-0.5"
+            spotlightColor="rgba(245, 158, 11, 0.22)"
+            borderGlowColor="rgba(245, 158, 11, 0.5)"
+          >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400">
+              <span className="text-xs font-semibold text-[#B19EEF]/80">
                 Food Cost % เฉลี่ยทั้งร้าน
               </span>
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400">
                 <Percent className="h-4 w-4" />
               </div>
             </div>
             <p
-              className={`mt-3 text-2xl font-extrabold ${
+              className={`mt-3 text-2xl font-black ${
                 (matrix?.overallFoodCostPercentage ?? 0) <= 32
-                  ? "text-emerald-400"
+                  ? "text-[#00F5A0]"
                   : "text-amber-400"
               }`}
             >
-              {matrix ? formatPercent(matrix.overallFoodCostPercentage) : "—"}
+              {matrix ? (
+                <CountUp
+                  to={matrix.overallFoodCostPercentage}
+                  decimals={1}
+                  suffix="%"
+                />
+              ) : (
+                "—"
+              )}
             </p>
             <p className="mt-1 text-[11px] text-slate-400">
               เกณฑ์มาตรฐานร้านอาหาร: 25% – 32%
             </p>
-          </div>
+          </SpotlightCard>
 
-          <div className="glass-card glass-card-hover p-5">
+          <SpotlightCard
+            className="p-5 hover:-translate-y-0.5"
+            spotlightColor="rgba(168, 85, 247, 0.24)"
+            borderGlowColor="rgba(192, 132, 252, 0.55)"
+          >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400">
+              <span className="text-xs font-semibold text-[#B19EEF]/80">
                 เมนู Star / เมนูต้องปรับปรุง (Dog)
               </span>
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-500/15 text-purple-400">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-500/20 border border-purple-500/35 text-purple-300">
                 <Star className="h-4 w-4" />
               </div>
             </div>
-            <p className="mt-3 text-2xl font-extrabold text-white">
-              <span className="text-emerald-400">
-                {matrix?.quadrantCounts.stars ?? 0}
+            <p className="mt-3 text-2xl font-black text-white">
+              <span className="text-[#00F5A0]">
+                {matrix ? <CountUp to={matrix.quadrantCounts.stars} /> : 0}
               </span>{" "}
               <span className="text-slate-600 text-lg">/</span>{" "}
               <span className="text-rose-400">
-                {matrix?.quadrantCounts.dogs ?? 0}
+                {matrix ? <CountUp to={matrix.quadrantCounts.dogs} /> : 0}
               </span>
             </p>
             <p className="mt-1 text-[11px] text-slate-400">
               Plowhorse {matrix?.quadrantCounts.plowhorses ?? 0} • Puzzle{" "}
               {matrix?.quadrantCounts.puzzles ?? 0}
             </p>
-          </div>
+          </SpotlightCard>
         </div>
 
         {/* Charts Grid */}
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
           {/* Scatter Plot: Kasavana & Smith Matrix */}
-          <div className="xl:col-span-7 glass-card p-5">
+          <SpotlightCard
+            className="xl:col-span-7 p-5"
+            spotlightColor="rgba(82, 39, 255, 0.14)"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div>
                 <h2 className="text-base font-bold text-white">
@@ -315,10 +354,13 @@ export default function DashboardPage() {
                 </ResponsiveContainer>
               )}
             </div>
-          </div>
+          </SpotlightCard>
 
           {/* Bar Chart: Revenue vs Profit by Category */}
-          <div className="xl:col-span-5 glass-card p-5">
+          <SpotlightCard
+            className="xl:col-span-5 p-5"
+            spotlightColor="rgba(0, 245, 160, 0.14)"
+          >
             <h2 className="text-base font-bold text-white mb-1">
               รายได้ & กำไรแยกตามหมวดหมู่
             </h2>
@@ -347,8 +389,8 @@ export default function DashboardPage() {
                     />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: "#0F172A",
-                        border: "1px solid rgba(255,255,255,0.12)",
+                        backgroundColor: "#0D071D",
+                        border: "1px solid rgba(177,158,239,0.28)",
                         borderRadius: "12px",
                         fontSize: "12px",
                       }}
@@ -357,20 +399,20 @@ export default function DashboardPage() {
                     <Bar
                       dataKey="revenue"
                       name="รายได้รวม"
-                      fill="#38BDF8"
+                      fill="#8B5CF6"
                       radius={[6, 6, 0, 0]}
                     />
                     <Bar
                       dataKey="profit"
                       name="กำไรขั้นต้น"
-                      fill="#10B981"
+                      fill="#00F5A0"
                       radius={[6, 6, 0, 0]}
                     />
                   </BarChart>
                 </ResponsiveContainer>
               )}
             </div>
-          </div>
+          </SpotlightCard>
         </div>
 
         {/* 4-Quadrant Strategy Cards */}

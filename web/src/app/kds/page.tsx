@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { PortionGuideModal } from "@/components/PortionGuideModal";
+import { BlurText } from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { formatThaiTime, minutesAgo, playKitchenChime } from "@/lib/formatters";
 import type { KdsTicket, Recipe } from "@/types";
@@ -66,10 +67,11 @@ export default function KdsPage() {
               <ChefHat className="h-6 w-6" />
             </div>
             <div>
-              <h1 className="text-lg font-extrabold text-white">
-                จอคิวอาหารในครัว (Kitchen Display System - KDS)
-              </h1>
-              <p className="text-xs text-slate-400">
+              <BlurText
+                text="จอคิวอาหารในครัว (Kitchen Display System - KDS)"
+                className="text-lg font-black text-white tracking-tight"
+              />
+              <p className="text-xs text-[#B19EEF]/75">
                 คุมเวลาเสิร์ฟ อัปเดตสถานะซิงค์เข้าจอ TV ทันที และเปิดดูสเปกตักปรุง (Portion Guide)
               </p>
             </div>
@@ -147,7 +149,7 @@ export default function KdsPage() {
               return (
                 <div
                   key={ticket.id}
-                  className={`rounded-2xl bg-[#0F172A] border flex flex-col overflow-hidden ${borderClass}`}
+                  className={`rounded-2xl bg-gradient-to-b from-[#130C27]/94 to-[#0B0619]/97 [contain:layout_paint] border flex flex-col overflow-hidden ${borderClass}`}
                 >
                   {/* Ticket Header */}
                   <div

@@ -22,6 +22,13 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { AutoPoModal } from "@/components/AutoPoModal";
+import {
+  BlurText,
+  CountUp,
+  ShinyText,
+  SpotlightCard,
+  StarBorder,
+} from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import { formatCurrency } from "@/lib/formatters";
@@ -74,16 +81,17 @@ export default function ForecastPage() {
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-extrabold text-white">
-                พยากรณ์ยอดใช้ & ป้องกันของเสีย (AI Forecast)
-              </h1>
-              <span className="inline-flex items-center gap-1 rounded-full bg-purple-500/15 border border-purple-500/40 px-2.5 py-0.5 text-[11px] font-bold text-purple-300">
-                <Cpu className="h-3.5 w-3.5" />
-                Python + NumPy
+            <div className="flex flex-wrap items-center gap-2.5">
+              <BlurText
+                text="พยากรณ์ยอดใช้ & ป้องกันของเสีย (AI Forecast)"
+                className="text-2xl font-black text-white tracking-tight"
+              />
+              <span className="rb-pill">
+                <Cpu className="h-3.5 w-3.5 text-[#00F5A0]" />
+                <ShinyText text="Python + NumPy" speed={4} />
               </span>
             </div>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-[#B19EEF]/75 mt-1">
               {data?.engine || "กำลังวิเคราะห์ความเร็วการบริโภค อายุเก็บรักษา และพยากรณ์ 7 วันข้างหน้า"}
             </p>
           </div>
@@ -92,74 +100,90 @@ export default function ForecastPage() {
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
               คำนวณใหม่
             </button>
-            <button
-              onClick={() => setAutoPoOpen(true)}
-              className="btn-primary text-xs"
-            >
-              <ClipboardList className="h-4 w-4" />
+            <StarBorder onClick={() => setAutoPoOpen(true)} color="#00F5A0">
+              <ClipboardList className="h-4 w-4 text-[#00F5A0]" />
               สร้างใบสั่งซื้อ (Smart Auto-PO)
-            </button>
+            </StarBorder>
           </div>
         </div>
 
-        {/* KPI Cards */}
+        {/* Magic Bento KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div className="glass-card p-5 border-rose-500/30">
+          <SpotlightCard
+            className="p-5 border-rose-500/30"
+            spotlightColor="rgba(244, 63, 94, 0.22)"
+            borderGlowColor="rgba(244, 63, 94, 0.55)"
+          >
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>รายการวิกฤต (Critical Risk)</span>
               <AlertOctagon className="h-4 w-4 text-rose-400" />
             </div>
-            <p className="mt-2.5 text-2xl font-extrabold text-rose-400">
-              {data?.criticalItemsCount ?? 0} รายการ
+            <p className="mt-2.5 text-2xl font-black text-rose-400">
+              {data ? <CountUp to={data.criticalItemsCount} suffix=" รายการ" /> : "0 รายการ"}
             </p>
             <p className="text-[11px] text-slate-400 mt-1">
               เสี่ยงขาดสต็อกใน 2 วัน หรือเน่าเสียมูลค่าสูง
             </p>
-          </div>
+          </SpotlightCard>
 
-          <div className="glass-card p-5 border-amber-500/30">
+          <SpotlightCard
+            className="p-5 border-amber-500/30"
+            spotlightColor="rgba(245, 158, 11, 0.22)"
+            borderGlowColor="rgba(245, 158, 11, 0.55)"
+          >
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>มูลค่าความเสี่ยงของเสีย</span>
               <AlertTriangle className="h-4 w-4 text-amber-400" />
             </div>
-            <p className="mt-2.5 text-2xl font-extrabold text-amber-300">
-              {data ? formatCurrency(data.totalWasteValueAtRisk) : "—"}
+            <p className="mt-2.5 text-2xl font-black text-amber-300">
+              {data ? <CountUp to={data.totalWasteValueAtRisk} prefix="฿" /> : "—"}
             </p>
             <p className="text-[11px] text-slate-400 mt-1">
               เฝ้าระวัง {data?.warningItemsCount ?? 0} รายการ
             </p>
-          </div>
+          </SpotlightCard>
 
-          <div className="glass-card p-5 border-emerald-500/30">
+          <SpotlightCard
+            className="p-5 border-emerald-500/30"
+            spotlightColor="rgba(0, 245, 160, 0.20)"
+            borderGlowColor="rgba(0, 245, 160, 0.55)"
+          >
             <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>งบสั่งซื้อแนะนำ (7 วัน)</span>
+              <span>งบสั่งซื้อแนะนำ (ตามอายุเก็บ)</span>
               <ShoppingBasket className="h-4 w-4 text-[#00F5A0]" />
             </div>
-            <p className="mt-2.5 text-2xl font-extrabold text-[#00F5A0]">
-              {data ? formatCurrency(data.suggestedOrderTotalValue) : "—"}
+            <p className="mt-2.5 text-2xl font-black text-[#00F5A0]">
+              {data ? <CountUp to={data.suggestedOrderTotalValue} prefix="฿" /> : "—"}
             </p>
             <p className="text-[11px] text-slate-400 mt-1">
-              คำนวณตาม Seasonal Curve จันทร์–อาทิตย์
+              คำนวณตาม Seasonal Curve + np.polyfit จริง
             </p>
-          </div>
+          </SpotlightCard>
 
-          <div className="glass-card p-5">
+          <SpotlightCard
+            className="p-5"
+            spotlightColor="rgba(139, 92, 246, 0.22)"
+            borderGlowColor="rgba(177, 158, 239, 0.55)"
+          >
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>สต็อกปลอดภัย (Safe)</span>
               <CheckCircle2 className="h-4 w-4 text-emerald-400" />
             </div>
-            <p className="mt-2.5 text-2xl font-extrabold text-white">
-              {data?.safeItemsCount ?? 0} รายการ
+            <p className="mt-2.5 text-2xl font-black text-white">
+              {data ? <CountUp to={data.safeItemsCount} suffix=" รายการ" /> : "0 รายการ"}
             </p>
-            <p className="text-[11px] text-slate-400 mt-1">
-              วิเคราะห์จาก {data?.totalOrdersAnalyzed ?? 0} ออเดอร์ล่าสุด
+            <p className="text-[11px] text-[#B19EEF]/75 mt-1">
+              วิเคราะห์จาก {data?.totalOrdersAnalyzed ?? 0} ออเดอร์ล่าสุด (14 วัน)
             </p>
-          </div>
+          </SpotlightCard>
         </div>
 
         {/* NumPy 7-Day Seasonal Demand Projection Chart */}
         {selectedItem && (
-          <div className="glass-card p-5">
+          <SpotlightCard
+            className="p-5"
+            spotlightColor="rgba(82, 39, 255, 0.16)"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div>
                 <div className="flex items-center gap-2">
@@ -216,8 +240,8 @@ export default function ForecastPage() {
                   <YAxis stroke="#94A3B8" tick={{ fill: "#94A3B8", fontSize: 11 }} />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: "#0F172A",
-                      border: "1px solid rgba(255,255,255,0.15)",
+                      backgroundColor: "#0D071D",
+                      border: "1px solid rgba(177,158,239,0.28)",
                       borderRadius: "12px",
                       fontSize: "12px",
                     }}
@@ -229,7 +253,7 @@ export default function ForecastPage() {
                   <Area
                     type="monotone"
                     dataKey="usage"
-                    stroke="#A78BFA"
+                    stroke="#B19EEF"
                     strokeWidth={2.5}
                     fillOpacity={1}
                     fill="url(#usageGrad)"
@@ -237,7 +261,7 @@ export default function ForecastPage() {
                 </AreaChart>
               </ResponsiveContainer>
             </div>
-          </div>
+          </SpotlightCard>
         )}
 
         {/* Filter Tabs */}

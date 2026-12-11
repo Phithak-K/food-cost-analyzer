@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { InsufficientStockModal } from "@/components/InsufficientStockModal";
+import { BlurText, StarBorder } from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { api, InsufficientStockApiError } from "@/lib/api";
 import {
@@ -234,10 +235,11 @@ export default function QuickPosPage() {
         <div className="xl:col-span-8 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h1 className="text-xl font-extrabold text-white">
-                รับออเดอร์หน้าร้าน (Quick POS)
-              </h1>
-              <p className="text-xs text-slate-400">
+              <BlurText
+                text="รับออเดอร์หน้าร้าน (Quick POS)"
+                className="text-xl font-black text-white tracking-tight"
+              />
+              <p className="text-xs text-[#B19EEF]/75">
                 เช็กสต็อกสดตามสูตรอาหารแบบ Real-Time พร้อมตัดสต็อกและยิงเข้าจอครัว KDS / TV อัตโนมัติ
               </p>
             </div>
@@ -282,14 +284,14 @@ export default function QuickPosPage() {
                   key={recipe.id}
                   type="button"
                   onClick={() => handleAddRecipe(recipe)}
-                  className={`text-left rounded-2xl p-4 border transition-all flex flex-col justify-between min-h-[178px] ${
+                  className={`text-left rounded-2xl p-4 border transition-all duration-200 flex flex-col justify-between min-h-[178px] [contain:layout_paint] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ${
                     !recipe.canCook
-                      ? "bg-slate-900/40 border-rose-500/30 opacity-75 hover:opacity-95"
+                      ? "bg-[#0B0618]/78 border-rose-500/30 opacity-75 hover:opacity-95"
                       : cartQty > 0
-                      ? "bg-slate-800/80 border-emerald-500 shadow-glow"
+                      ? "bg-gradient-to-br from-[#5227FF]/24 via-[#150C2E]/95 to-[#00F5A0]/14 border-[#B19EEF]/65 shadow-glow-purple"
                       : remainingNow === 0
-                      ? "bg-slate-900/50 border-amber-500/35 opacity-80"
-                      : "bg-slate-800/60 border-white/10 hover:border-emerald-500/40 hover:-translate-y-0.5"
+                      ? "bg-[#0E081F]/88 border-amber-500/35 opacity-80"
+                      : "bg-gradient-to-b from-[#130C27]/92 to-[#0B0619]/96 border-[#B19EEF]/[0.15] hover:border-[#B19EEF]/45 hover:-translate-y-0.5 hover:shadow-[0_14px_32px_-10px_rgba(82,39,255,0.35)]"
                   }`}
                 >
                   <div>
@@ -524,16 +526,18 @@ export default function QuickPosPage() {
             </div>
           </div>
 
-          <button
+          <StarBorder
             type="button"
             disabled={cart.length === 0 || submitting}
             onClick={handleConfirmOrder}
-            className="w-full btn-primary py-3 text-sm"
+            className="w-full"
+            color="#00F5A0"
+            innerClassName="py-3 text-sm bg-gradient-to-r from-[#1A0D3D] via-[#13092C] to-[#0B1F1C]"
           >
             {submitting
               ? "กำลังตัดสต็อก & ส่งเข้าครัว..."
               : "ยืนยันออเดอร์ & ตัดสต็อก (Confirm & Deduct)"}
-          </button>
+          </StarBorder>
         </div>
       </div>
 

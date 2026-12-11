@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { VoidOrderModal } from "@/components/VoidOrderModal";
+import { BlurText, CountUp, SpotlightCard } from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import { formatCurrency, formatPercent, formatThaiTime } from "@/lib/formatters";
@@ -68,10 +69,11 @@ export default function SalesHistoryPage() {
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-extrabold text-white">
-              ประวัติการขายและกำไรต่อบิล (Sales History)
-            </h1>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <BlurText
+              text="ประวัติการขายและกำไรต่อบิล (Sales History)"
+              className="text-2xl font-black text-white tracking-tight"
+            />
+            <p className="text-xs text-[#B19EEF]/75 mt-0.5">
               บันทึกทุกออเดอร์จาก Quick POS พร้อมคำนวณต้นทุน BOM และรองรับการยกเลิกบิลคืนสต็อกอัตโนมัติ (Void)
             </p>
           </div>
@@ -83,15 +85,18 @@ export default function SalesHistoryPage() {
 
         {/* Summary KPIs */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div className="glass-card p-5">
+          <SpotlightCard
+            className="p-5"
+            spotlightColor="rgba(82, 39, 255, 0.22)"
+          >
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>ยอดขายสุทธิ (ไม่รวมบิลยกเลิก)</span>
-              <Wallet className="h-4 w-4 text-emerald-400" />
+              <Wallet className="h-4 w-4 text-[#B19EEF]" />
             </div>
-            <p className="mt-2.5 text-2xl font-extrabold text-white">
-              {formatCurrency(summary.totalRevenue)}
+            <p className="mt-2.5 text-2xl font-black text-white">
+              <CountUp to={summary.totalRevenue} prefix="฿" />
             </p>
-            <p className="text-[11px] text-slate-500 mt-1">
+            <p className="text-[11px] text-slate-400 mt-1">
               {summary.activeCount} บิลสำเร็จ
               {summary.cancelledCount > 0 && (
                 <span className="text-rose-400">
@@ -100,40 +105,49 @@ export default function SalesHistoryPage() {
                 </span>
               )}
             </p>
-          </div>
+          </SpotlightCard>
 
-          <div className="glass-card p-5">
+          <SpotlightCard
+            className="p-5"
+            spotlightColor="rgba(245, 158, 11, 0.20)"
+          >
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>ต้นทุนวัตถุดิบรวม (BOM)</span>
               <Receipt className="h-4 w-4 text-amber-400" />
             </div>
-            <p className="mt-2.5 text-2xl font-extrabold text-amber-300">
-              {formatCurrency(summary.totalCost, 2)}
+            <p className="mt-2.5 text-2xl font-black text-amber-300">
+              <CountUp to={summary.totalCost} decimals={2} prefix="฿" />
             </p>
-            <p className="text-[11px] text-slate-500 mt-1">หักสต็อกตามสูตรจริง</p>
-          </div>
+            <p className="text-[11px] text-slate-500 mt-1">หักสต็อกตามสูตรจริง + Yield</p>
+          </SpotlightCard>
 
-          <div className="glass-card p-5">
+          <SpotlightCard
+            className="p-5"
+            spotlightColor="rgba(0, 245, 160, 0.20)"
+          >
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>กำไรขั้นต้นสะสม</span>
               <TrendingUp className="h-4 w-4 text-[#00F5A0]" />
             </div>
-            <p className="mt-2.5 text-2xl font-extrabold text-[#00F5A0]">
-              +{formatCurrency(summary.totalProfit, 2)}
+            <p className="mt-2.5 text-2xl font-black text-[#00F5A0]">
+              +<CountUp to={summary.totalProfit} decimals={2} prefix="฿" />
             </p>
             <p className="text-[11px] text-emerald-400 mt-1">Gross Profit Margin</p>
-          </div>
+          </SpotlightCard>
 
-          <div className="glass-card p-5">
+          <SpotlightCard
+            className="p-5"
+            spotlightColor="rgba(56, 189, 248, 0.20)"
+          >
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>Food Cost % เฉลี่ยจริง</span>
               <Percent className="h-4 w-4 text-sky-400" />
             </div>
-            <p className="mt-2.5 text-2xl font-extrabold text-sky-300">
-              {formatPercent(summary.averageFoodCostPct)}
+            <p className="mt-2.5 text-2xl font-black text-sky-300">
+              <CountUp to={summary.averageFoodCostPct} decimals={1} suffix="%" />
             </p>
-            <p className="text-[11px] text-slate-500 mt-1">จากบิลขายจริงในระบบ</p>
-          </div>
+            <p className="text-[11px] text-slate-500 mt-1">จากบิลขายจริงทั้งระบบ (SQL Sum)</p>
+          </SpotlightCard>
         </div>
 
         {/* Orders List */}

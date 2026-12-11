@@ -1,16 +1,9 @@
 import type { Metadata } from "next";
-import { Prompt } from "next/font/google";
 import "./globals.css";
 import { AppProvider } from "@/context/AppContext";
 import { ToastHost } from "@/components/ToastHost";
 import { BusinessGlossaryModal } from "@/components/BusinessGlossaryModal";
-
-const promptFont = Prompt({
-  subsets: ["latin", "thai"],
-  weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-prompt",
-  display: "swap",
-});
+import { ClickSpark } from "@/components/reactbits";
 
 export const metadata: Metadata = {
   title: "MenuEng Pro — Next.js + FastAPI Food Cost & Menu Engineering",
@@ -24,12 +17,26 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="th" className={`${promptFont.variable} dark`}>
-      <body className="font-sans antialiased bg-[#0B0F19] text-slate-50 selection:bg-emerald-500/30 selection:text-emerald-200">
+    <html lang="th" className="dark">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Prompt:wght@400;500;600;700;800&display=swap"
+        />
+      </head>
+      <body className="font-sans antialiased bg-[#060010] text-slate-50 selection:bg-violet-500/35 selection:text-violet-100">
         <AppProvider>
-          {children}
-          <ToastHost />
-          <BusinessGlossaryModal />
+          <ClickSpark>
+            {children}
+            <ToastHost />
+            <BusinessGlossaryModal />
+          </ClickSpark>
         </AppProvider>
       </body>
     </html>

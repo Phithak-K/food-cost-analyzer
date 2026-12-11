@@ -11,6 +11,7 @@ import {
   Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { BlurText } from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import { formatCurrency, formatPercent } from "@/lib/formatters";
@@ -50,10 +51,11 @@ export default function RecipesPage() {
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-extrabold text-white">
-              สูตรอาหารและต้นทุนมาตรฐาน (Recipes & BOM)
-            </h1>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <BlurText
+              text="สูตรอาหารและต้นทุนมาตรฐาน (Recipes & BOM)"
+              className="text-2xl font-black text-white tracking-tight"
+            />
+            <p className="text-xs text-[#B19EEF]/75 mt-0.5">
               จัดการสูตรอาหารทั้ง {recipes.length} เมนู ตรวจสอบ Food Cost % และกำไรต่อจานแบบเรียลไทม์
             </p>
           </div>

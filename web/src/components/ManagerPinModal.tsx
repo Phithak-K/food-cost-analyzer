@@ -127,13 +127,22 @@ export function ManagerPinModal({
           {[0, 1, 2, 3].map((idx) => (
             <div
               key={idx}
-              className={`h-4 w-4 rounded-full border transition-all ${
+              className={`h-4 w-4 rounded-full border transition-all duration-200 ${
                 idx < pin.length
                   ? errorMsg
-                    ? "bg-rose-500 border-rose-400 scale-110"
-                    : "bg-emerald-400 border-emerald-300 shadow-glow scale-110"
-                  : "bg-slate-800 border-white/15"
+                    ? "bg-rose-500 border-rose-400 scale-125"
+                    : "scale-125"
+                  : "bg-[#160D30] border-[#B19EEF]/25"
               }`}
+              style={
+                idx < pin.length && !errorMsg
+                  ? {
+                      backgroundColor: meta.accentHex,
+                      borderColor: meta.accentHex,
+                      boxShadow: `0 0 16px ${meta.accentHex}`,
+                    }
+                  : undefined
+              }
             />
           ))}
         </div>
@@ -145,7 +154,7 @@ export function ManagerPinModal({
         )}
 
         {verifying && (
-          <p className="text-center text-xs font-semibold text-emerald-300 mb-3">
+          <p className="text-center text-xs font-semibold text-[#00F5A0] mb-3">
             กำลังตรวจสอบรหัส PIN กับ FastAPI...
           </p>
         )}
@@ -158,7 +167,7 @@ export function ManagerPinModal({
               type="button"
               disabled={verifying}
               onClick={() => handleDigit(d)}
-              className="h-12 rounded-xl bg-white/5 border border-white/10 text-lg font-bold text-slate-100 hover:bg-emerald-500/15 hover:border-emerald-500/40 active:scale-95 transition disabled:opacity-50"
+              className="h-12 rounded-xl bg-[#140B2B]/80 border border-[#B19EEF]/18 text-lg font-extrabold text-white hover:bg-[#5227FF]/25 hover:border-[#B19EEF]/55 active:scale-95 transition disabled:opacity-50"
             >
               {d}
             </button>
@@ -170,7 +179,7 @@ export function ManagerPinModal({
               setPin("");
               setErrorMsg(null);
             }}
-            className="h-12 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-slate-400 hover:bg-white/10 hover:text-white transition"
+            className="h-12 rounded-xl bg-[#140B2B]/60 border border-[#B19EEF]/15 text-xs font-bold text-[#B19EEF]/75 hover:bg-[#B19EEF]/15 hover:text-white transition"
           >
             ล้าง
           </button>
@@ -178,7 +187,7 @@ export function ManagerPinModal({
             type="button"
             disabled={verifying}
             onClick={() => handleDigit("0")}
-            className="h-12 rounded-xl bg-white/5 border border-white/10 text-lg font-bold text-slate-100 hover:bg-emerald-500/15 hover:border-emerald-500/40 active:scale-95 transition disabled:opacity-50"
+            className="h-12 rounded-xl bg-[#140B2B]/80 border border-[#B19EEF]/18 text-lg font-extrabold text-white hover:bg-[#5227FF]/25 hover:border-[#B19EEF]/55 active:scale-95 transition disabled:opacity-50"
           >
             0
           </button>
@@ -186,7 +195,7 @@ export function ManagerPinModal({
             type="button"
             disabled={verifying}
             onClick={() => setPin((p) => p.slice(0, -1))}
-            className="h-12 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-slate-300 hover:bg-white/10 transition"
+            className="h-12 rounded-xl bg-[#140B2B]/60 border border-[#B19EEF]/15 flex items-center justify-center text-[#B19EEF] hover:bg-[#B19EEF]/15 hover:text-white transition"
           >
             <Delete className="h-5 w-5" />
           </button>
