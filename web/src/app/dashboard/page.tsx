@@ -171,7 +171,13 @@ export default function DashboardPage() {
               </div>
             </div>
             <p className="mt-3 text-2xl font-black text-white tabular-nums">
-              {matrix ? formatCurrency(matrix.totalRevenue) : "—"}
+              {loading && !matrix ? (
+                <span className="inline-block h-7 w-28 rounded-lg bg-white/10 animate-pulse" />
+              ) : matrix ? (
+                formatCurrency(matrix.totalRevenue)
+              ) : (
+                "—"
+              )}
             </p>
             <p className="mt-1 text-[11px] text-[#00F5A0] font-semibold">
               จากทั้งหมด {matrix?.items.length ?? 0} เมนูในระบบ

@@ -17,6 +17,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { ConfirmDialogModal } from "@/components/ConfirmDialogModal";
 import {
   INGREDIENT_CATEGORIES,
   IngredientFormModal,
@@ -38,6 +39,8 @@ export default function IngredientsPage() {
   const [stockFilter, setStockFilter] = useState<StockFilter>("ALL");
   const [sortBy, setSortBy] = useState<IngredientSort>("URGENCY");
   const [restockTarget, setRestockTarget] = useState<Ingredient | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Ingredient | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Ingredient | null>(null);
 
@@ -109,17 +112,21 @@ export default function IngredientsPage() {
     setFormOpen(true);
   };
 
-  const handleDelete = async (ing: Ingredient) => {
-    if (!confirm(`ยืนยันลบวัตถุดิบ "${ing.name}" ออกจากคลัง?`)) return;
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await api.deleteIngredient(ing.id);
+      await api.deleteIngredient(deleteTarget.id);
       await refreshCatalog();
-      showToast(`ลบ "${ing.name}" ออกจากคลังแล้ว`, "info");
+      showToast(`ลบ "${deleteTarget.name}" ออกจากคลังแล้ว`, "info");
+      setDeleteTarget(null);
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : "ไม่สามารถลบวัตถุดิบนี้ได้",
         "danger"
       );
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -449,7 +456,7 @@ export default function IngredientsPage() {
                               <Pencil className="h-3.5 w-3.5" />
                             </button>
                             <button
-                              onClick={() => handleDelete(ing)}
+                              onClick={() => setDeleteTarget(ing)}
                               className="rounded-lg bg-white/5 border border-white/10 p-1.5 text-rose-400 hover:bg-rose-500/15"
                               title="ลบวัตถุดิบ"
                             >
@@ -486,6 +493,20 @@ export default function IngredientsPage() {
           await refreshCatalog();
         }}
         onError={(msg) => showToast(msg, "danger")}
+      />
+
+      <ConfirmDialogModal
+        open={deleteTarget !== null}
+        title="ยืนยันการลบวัตถุดิบ"
+        description={
+          deleteTarget
+            ? `ต้องการลบ "${deleteTarget.name}" ออกจากคลังวัตถุดิบใช่หรือไม่? (หากวัตถุดิบนี้ยังถูกใช้อยู่ในสูตรอาหาร ระบบจะป้องกันการลบอัตโนมัติ)`
+            : ""
+        }
+        confirmLabel="ลบวัตถุดิบ"
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
       />
     </AppShell>
   );

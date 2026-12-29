@@ -342,7 +342,19 @@ export default function ForecastPage() {
 
             {/* Scrollable Master List */}
             <div className="divide-y divide-white/[0.06] max-h-[540px] lg:max-h-[calc(100vh-305px)] overflow-y-auto">
-              {filteredItems.length === 0 ? (
+              {loading && !data ? (
+                <div className="p-4 space-y-3">
+                  {Array.from({ length: 6 }).map((_, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-xl bg-white/[0.04] p-3.5 space-y-2 animate-pulse"
+                    >
+                      <div className="h-3.5 w-2/3 rounded bg-white/10" />
+                      <div className="h-2.5 w-1/2 rounded bg-white/[0.06]" />
+                    </div>
+                  ))}
+                </div>
+              ) : filteredItems.length === 0 ? (
                 <div className="py-16 text-center text-xs text-slate-400">
                   ไม่พบวัตถุดิบที่ตรงกับเงื่อนไขการกรอง
                 </div>

@@ -203,7 +203,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         api.getRecipes().catch(() => null),
         api.getKdsTickets().catch(() => null),
       ]);
-      if (h) setHealth(h);
+      setHealth(h);
       if (ings !== null) setIngredients(ings);
       if (recs !== null) setRecipes(recs);
       if (kds !== null) setTickets(kds);

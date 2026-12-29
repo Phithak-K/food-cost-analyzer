@@ -151,16 +151,16 @@ erDiagram
 
 ## ✨ ฟีเจอร์หลักและรูปแบบ UX (Practical Pro Suite — 12 Screens)
 
-- **Workspace Practical Pro Design**: แถบเมนูด้านข้างจัดกลุ่ม 3 หมวด (*หน้าร้าน & ครัว*, *คลัง & สูตรอาหาร*, *วิเคราะห์ & AI*) พับเหลือเฉพาะไอคอนได้, ปุ่มค้นหาลัด **`Ctrl+K` Command Palette** ข้ามหน้า/ค้นหาเมนู/วัตถุดิบได้ทันที, สวิตช์ **โหมดมืด ↔ โหมดสว่างคอนทราสต์สูง (Dark / Light High-Contrast)** 1 คลิก, และตัดแอนิเมชันหน่วงตาออกจากหน้าทำงานจริง (คงความโดดเด่นแบบ React Bits Aurora + Particles ไว้เฉพาะหน้า `/role-select` และ `/display`)
+- **Workspace Practical Pro Design**: แถบเมนูด้านข้างจัดกลุ่ม 3 หมวด (*หน้าร้าน & ครัว*, *คลัง & สูตรอาหาร*, *วิเคราะห์ & AI*) พับเหลือเฉพาะไอคอนได้, ปุ่มค้นหาลัด **`Ctrl+K` Command Palette** ข้ามหน้า/ค้นหาเมนู/วัตถุดิบได้ทันที, สวิตช์ **โหมดมืด ↔ โหมดสว่างคอนทราสต์สูง (Dark / Light High-Contrast)** 1 คลิก, แถบแจ้งเตือนและลองเชื่อมต่อใหม่เมื่อ API ขัดข้อง, หน้า **Error/404 Boundary**, และ `ConfirmDialogModal` (ไม่ใช้ `confirm()` ของเบราว์เซอร์) โดยคงเอฟเฟกต์โชว์เคสเฉพาะหน้า `/role-select` และ `/display`
 
 | เส้นทาง (Route) | ฟีเจอร์ | บทบาทที่เข้าถึงได้ |
 |---|---|---|
 | `/role-select` | หน้าเข้าสู่ระบบแยกบทบาทพร้อม Numpad 4 หลัก (HS256 JWT) และทางลัดเปิดจอทีวี | Public |
 | `/dashboard` | แดชบอร์ด KPI + **Kasavana & Smith Menu Engineering Matrix** (70% Rule & Weighted Avg CM) + ค้นหา/เรียงลำดับตาราง + Export CSV | Manager |
-| `/pos` | **Quick POS** แบ่ง 2 ฝั่งติดจอ (lg+), แถบค้นหา/หมวดหมู่ sticky, ปุ่ม `- / +` ขนาดใหญ่, **ซ่อนต้นทุนและกำไรหน้าร้าน**, หมายเหตุครัว, ตัด BOM อัตโนมัติ | Manager, Cashier |
+| `/pos` | **Quick POS** แบ่ง 2 ฝั่งติดจอ (`lg+`), แถบค้นหา/หมวดหมู่ sticky, ปุ่ม `- / +` ขนาดใหญ่, **ซ่อนต้นทุนและกำไรหน้าร้าน**, **หน้าต่างชำระเงิน/คำนวณเงินทอน + พิมพ์ใบเสร็จ 80mm** (`PosCheckoutModal`), หมายเหตุครัว, ตัด BOM อัตโนมัติ | Manager, Cashier |
 | `/kds` | **Kitchen Display System (KDS)** ฟอนต์ใหญ่ชัดระยะไกล, เตือนเวลาค้าง 3 ระดับ (ปกติ / 10+ น. / 15+ น. กระพริบแดง), ปุ่ม DONE/SERVED ขนาดใหญ่ + `PortionGuideModal` | Manager, Kitchen |
 | `/display` | **Big Screen TV Live Display** กล่อง `NOW CALLING` ตัวเลขยักษ์, กริดคิว 16:9, นาฬิกาดิจิทัล, ปุ่ม **Fullscreen**, โหมดทีวีมืด/สว่าง, และ **Food Runner Dispatch** เตือนอาหารรอเสิร์ฟนาน | Public (ดูคิว) / Manager, Kitchen (กดเสิร์ฟ) |
-| `/orders` | ประวัติบิลขายพร้อมค้นหา/กรองสถานะ, ต้นทุน BOM รายบิล, กำไรขั้นต้น และ **Void & คืนสต็อกอัตโนมัติ** (`VoidOrderModal`) | Manager, Cashier |
+| `/orders` | ประวัติบิลขายพร้อมค้นหา/กรองสถานะ, ต้นทุน BOM รายบิล, กำไรขั้นต้น, **พิมพ์ใบเสร็จ 80mm ย้อนหลัง** และ **Void & คืนสต็อกอัตโนมัติ** (`VoidOrderModal`) | Manager, Cashier |
 | `/recipes` & `/recipes/builder` | คลังสูตรอาหาร **52 เมนู** (สลับมุมมองการ์ด/ตาราง + เรียงตาม FC%/กำไร) + เครื่องมือสร้าง/แก้ไขสูตรคำนวณต้นทุนสดตาม Yield % | Manager |
 | `/ingredients` | คลังวัตถุดิบ **65 รายการ**, KPI สรุปมูลค่าสต็อกคลิกกรองด่วน, แถบสัดส่วนสต็อก, เติมสต็อกพร้อมเลข PO และซิงก์เรียลไทม์ | Manager |
 | `/stock-movements` | **Stock Audit Ledger** ประวัติเข้า-ออกคลัง (รวม `ORDER_VOID`), บันทึกของเสีย, กรองระดับ SQL และ **Export CSV** | Manager |
@@ -260,8 +260,8 @@ npm run dev
 # Perishable Auto-PO, NumPy Trend, Kasavana & Smith Matrix, CHECK, KDS Persistence)
 cd api; .\.venv\Scripts\pytest.exe -v
 
-# Frontend TypeScript Strict Check (0 any, 0 unused) & Production Build (Next.js 16)
-cd web; npm run typecheck; npm run build
+# Frontend TypeScript Strict Check (0 any, 0 unused), Node 22 Unit Tests (12 cases: BOM/Yield, Cash Change/XSS Receipt, RBAC) & Production Build (Next.js 16)
+cd web; npm run typecheck; npm test; npm run build
 ```
 
 ---
@@ -285,12 +285,12 @@ cd web; npm run typecheck; npm run build
 │   └── tests/test_api.py        # 26 Automated Pytest Cases
 ├── web/                         # Next.js 16 (React 19 + TypeScript Strict + Tailwind CSS) Frontend
 │   └── src/
-│       ├── app/                 # 12 App Router Screens (/role-select, /dashboard .. /stock-movements)
-│       ├── components/          # AppShell (Collapsible Rail + Dark/Light), QuickCommandPalette, Modals, reactbits/
+│       ├── app/                 # 12 App Router Screens + error.tsx + not-found.tsx
+│       ├── components/          # AppShell (Collapsible Rail + Dark/Light + Offline Banner), PosCheckoutModal, ConfirmDialogModal, QuickCommandPalette, Modals, reactbits/
 │       ├── context/             # Global AppContext (JWT Role Guard, Catalog, Live WebSocket)
-│       ├── lib/                 # Typed API Client & Thai Formatters
+│       ├── lib/                 # Typed API Client, Thai Formatters, 80mm Receipt Builder & __tests__/ (12 Node Unit Tests)
 │       └── types/               # Strict TypeScript Interfaces (0 explicit any)
-├── .github/workflows/ci.yml     # GitHub Actions CI (Pytest + TypeScript + Next.js 16 Build)
+├── .github/workflows/ci.yml     # GitHub Actions CI (26 Pytest + 12 Frontend Unit Tests + TypeScript + Next.js 16 Build)
 ├── docker-compose.yml           # Isolated v2 Stack (PostgreSQL 16 + FastAPI + Next.js 16)
 └── README.md
 ```

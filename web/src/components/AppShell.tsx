@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   BookOpen,
   ChefHat,
   ExternalLink,
@@ -20,6 +21,7 @@ import {
   PanelLeftOpen,
   PlusCircle,
   Receipt,
+  RefreshCw,
   Repeat,
   Search,
   ShieldCheck,
@@ -175,6 +177,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     wsStatus,
     tickets,
     ingredients,
+    isLoadingData,
+    refreshCatalog,
     setGlossaryOpen,
     showToast,
   } = useApp();
@@ -183,6 +187,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [commandOpen, setCommandOpen] = useState(false);
+  const [retryingApi, setRetryingApi] = useState(false);
   const [pinChallenge, setPinChallenge] = useState<{
     targetRole: UserRole;
     destination: string;
@@ -807,6 +812,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
+
+        {/* API Offline Recovery Banner (IT Support Diagnostic + 1-Click Retry) */}
+        {!isLoadingData && health === null && (
+          <div className="shrink-0 bg-rose-500/15 border-b border-rose-500/35 px-4 lg:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-rose-300 font-semibold">
+              <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
+              <span>
+                ไม่สามารถเชื่อมต่อ FastAPI Backend ({API_BASE_URL}) ได้ชั่วคราว — ข้อมูลบางส่วนอาจไม่อัปเดต
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={retryingApi}
+              onClick={async () => {
+                setRetryingApi(true);
+                await refreshCatalog();
+                setRetryingApi(false);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500/20 border border-rose-500/45 px-3 py-1 text-[11px] font-extrabold text-rose-200 hover:bg-rose-500/30 transition disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${retryingApi ? "animate-spin" : ""}`}
+              />
+              {retryingApi ? "กำลังเชื่อมต่อ..." : "ลองเชื่อมต่อใหม่"}
+            </button>
+          </div>
+        )}
 
         {/* Page Body */}
         <main className="flex-1 overflow-y-auto p-4 lg:p-6">

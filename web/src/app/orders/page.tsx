@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronUp,
   Percent,
+  Printer,
   Receipt,
   RefreshCw,
   RotateCcw,
@@ -21,6 +22,7 @@ import { SpotlightCard } from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import { formatCurrency, formatThaiTime } from "@/lib/formatters";
+import { printThermalReceipt } from "@/lib/receipt";
 import type { OrderRecord } from "@/types";
 
 export default function SalesHistoryPage() {
@@ -297,14 +299,45 @@ export default function SalesHistoryPage() {
                   </button>
 
                   {!isCancelled && (
-                    <button
-                      type="button"
-                      onClick={() => setVoidTarget(order)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500/15 border border-rose-500/35 px-3 py-1.5 text-[11px] font-bold text-rose-300 hover:bg-rose-500/25 transition"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      Void & คืนสต็อก
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const ok = printThermalReceipt({
+                            orderNumber: order.orderNumber,
+                            tableNumber: order.tableNumber,
+                            orderType: order.orderType,
+                            createdAt: order.createdAt,
+                            totalAmount: order.totalAmount,
+                            items: order.items.map((it) => ({
+                              name: it.recipeName,
+                              quantity: it.quantity,
+                              pricePerUnit: it.pricePerUnit,
+                              subtotal: it.subtotal,
+                            })),
+                          });
+                          if (!ok) {
+                            showToast(
+                              "เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาตเพื่อพิมพ์ใบเสร็จ",
+                              "warning"
+                            );
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-white/5 border border-white/15 px-3 py-1.5 text-[11px] font-bold text-slate-200 hover:bg-white/10 transition"
+                        title="พิมพ์ใบเสร็จ 80mm"
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                        ใบเสร็จ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setVoidTarget(order)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500/15 border border-rose-500/35 px-3 py-1.5 text-[11px] font-bold text-rose-300 hover:bg-rose-500/25 transition"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Void & คืนสต็อก
+                      </button>
+                    </div>
                   )}
                 </div>
 

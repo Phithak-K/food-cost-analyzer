@@ -17,12 +17,14 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { InsufficientStockModal } from "@/components/InsufficientStockModal";
+import { PosCheckoutModal } from "@/components/PosCheckoutModal";
 import { useApp } from "@/context/AppContext";
 import { api, InsufficientStockApiError } from "@/lib/api";
 import {
   calculateRawStockRequiredClient,
   formatCurrency,
 } from "@/lib/formatters";
+import type { PaymentMethod, PrintableReceiptData } from "@/lib/receipt";
 import type { InsufficientIngredientDetail, Recipe } from "@/types";
 
 interface CartItem {
@@ -69,6 +71,9 @@ export default function QuickPosPage() {
   const [tableNumber, setTableNumber] = useState("โต๊ะ 01");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [completedReceipt, setCompletedReceipt] =
+    useState<PrintableReceiptData | null>(null);
   const [shortageItems, setShortageItems] = useState<
     InsufficientIngredientDetail[]
   >([]);
@@ -210,15 +215,27 @@ export default function QuickPosPage() {
   );
   const totalCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
-  const handleConfirmOrder = async () => {
+  const handleConfirmOrder = async (
+    paymentMethod: PaymentMethod,
+    cashReceived?: number,
+    changeDue?: number
+  ) => {
     if (cart.length === 0 || submitting) return;
     setSubmitting(true);
+    const snapshotItems = cart.map((c) => ({
+      name: c.recipe.name,
+      quantity: c.quantity,
+      pricePerUnit: c.recipe.sellingPrice,
+      subtotal: c.recipe.sellingPrice * c.quantity,
+      note: c.note.trim() || undefined,
+    }));
+    const resolvedTable =
+      orderType === "กลับบ้าน (Takeaway)"
+        ? "รับกลับบ้าน (Takeaway)"
+        : tableNumber;
     try {
       const res = await api.createOrder({
-        tableNumber:
-          orderType === "กลับบ้าน (Takeaway)"
-            ? "รับกลับบ้าน (Takeaway)"
-            : tableNumber,
+        tableNumber: resolvedTable,
         orderType,
         items: cart.map((c) => ({
           recipeId: c.recipe.id,
@@ -228,6 +245,17 @@ export default function QuickPosPage() {
       });
 
       setCart([]);
+      setCompletedReceipt({
+        orderNumber: res.data.orderNumber,
+        tableNumber: res.data.tableNumber,
+        orderType: res.data.orderType,
+        createdAt: res.data.createdAt,
+        items: snapshotItems,
+        totalAmount: res.data.totalAmount,
+        paymentMethod,
+        cashReceived,
+        changeDue,
+      });
       await refreshCatalog();
       showToast(
         `บันทึกออเดอร์ #${res.data.orderNumber} ตัดสต็อกและส่งเข้าจอครัว KDS เรียบร้อย!`,
@@ -235,6 +263,7 @@ export default function QuickPosPage() {
       );
     } catch (err) {
       if (err instanceof InsufficientStockApiError) {
+        setCheckoutOpen(false);
         setShortageItems(err.insufficientItems);
       } else {
         showToast(
@@ -613,13 +642,14 @@ export default function QuickPosPage() {
           <button
             type="button"
             disabled={cart.length === 0 || submitting}
-            onClick={handleConfirmOrder}
+            onClick={() => {
+              setCompletedReceipt(null);
+              setCheckoutOpen(true);
+            }}
             className="btn-primary w-full py-3.5 text-base"
           >
             <CheckCircle2 className="h-5 w-5" />
-            {submitting
-              ? "กำลังส่งเข้าครัว & ตัดสต็อก..."
-              : "ยืนยันออเดอร์ & ส่งเข้าครัว"}
+            ชำระเงิน & ส่งเข้าครัว
           </button>
         </div>
       </div>
@@ -646,6 +676,37 @@ export default function QuickPosPage() {
           </button>
         </div>
       )}
+
+      <PosCheckoutModal
+        open={checkoutOpen}
+        tableNumber={
+          orderType === "กลับบ้าน (Takeaway)"
+            ? "รับกลับบ้าน (Takeaway)"
+            : tableNumber
+        }
+        orderType={orderType}
+        items={cart.map((c) => ({
+          name: c.recipe.name,
+          quantity: c.quantity,
+          pricePerUnit: c.recipe.sellingPrice,
+          subtotal: c.recipe.sellingPrice * c.quantity,
+          note: c.note.trim() || undefined,
+        }))}
+        totalAmount={totalAmount}
+        submitting={submitting}
+        completedReceipt={completedReceipt}
+        onConfirmPayment={handleConfirmOrder}
+        onClose={() => {
+          setCheckoutOpen(false);
+          setCompletedReceipt(null);
+        }}
+        onPrintBlocked={() =>
+          showToast(
+            "เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาตป๊อปอัปเพื่อพิมพ์ใบเสร็จ",
+            "warning"
+          )
+        }
+      />
 
       <InsufficientStockModal
         items={shortageItems}

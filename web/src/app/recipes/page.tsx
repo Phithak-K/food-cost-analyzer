@@ -17,6 +17,7 @@ import {
   Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { ConfirmDialogModal } from "@/components/ConfirmDialogModal";
 import { SpotlightCard } from "@/components/reactbits";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
@@ -32,6 +33,11 @@ export default function RecipesPage() {
   const [filterMode, setFilterMode] = useState<RecipeFilterMode>("ALL");
   const [sortBy, setSortBy] = useState<RecipeSort>("FC_DESC");
   const [viewMode, setViewMode] = useState<"GRID" | "TABLE">("GRID");
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const categories = useMemo(() => {
     const s = new Set<string>(["All"]);
@@ -69,17 +75,21 @@ export default function RecipesPage() {
     });
   }, [recipes, category, search, filterMode, sortBy]);
 
-  const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`ยืนยันลบสูตรอาหาร "${name}" ใช่หรือไม่?`)) return;
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await api.deleteRecipe(id);
+      await api.deleteRecipe(deleteTarget.id);
       await refreshCatalog();
-      showToast(`ลบสูตรอาหาร "${name}" เรียบร้อยแล้ว`, "info");
+      showToast(`ลบสูตรอาหาร "${deleteTarget.name}" เรียบร้อยแล้ว`, "info");
+      setDeleteTarget(null);
     } catch {
       showToast(
         "ไม่สามารถลบสูตรอาหารนี้ได้ (อาจมีประวัติการขายผูกอยู่)",
         "danger"
       );
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -361,7 +371,12 @@ export default function RecipesPage() {
                               แก้ไข
                             </Link>
                             <button
-                              onClick={() => handleDelete(recipe.id, recipe.name)}
+                              onClick={() =>
+                                setDeleteTarget({
+                                  id: recipe.id,
+                                  name: recipe.name,
+                                })
+                              }
                               className="rounded-lg bg-white/5 border border-white/10 p-1.5 text-rose-400 hover:bg-rose-500/15 transition"
                               title="ลบสูตร"
                             >
@@ -474,7 +489,12 @@ export default function RecipesPage() {
                           แก้ไข
                         </Link>
                         <button
-                          onClick={() => handleDelete(recipe.id, recipe.name)}
+                          onClick={() =>
+                            setDeleteTarget({
+                              id: recipe.id,
+                              name: recipe.name,
+                            })
+                          }
                           className="rounded-lg bg-white/5 border border-white/10 p-1.5 text-rose-400 hover:bg-rose-500/15 hover:border-rose-500/40 transition"
                           title="ลบสูตร"
                         >
@@ -489,6 +509,19 @@ export default function RecipesPage() {
           </div>
         )}
       </div>
+      <ConfirmDialogModal
+        open={deleteTarget !== null}
+        title="ยืนยันการลบสูตรอาหาร"
+        description={
+          deleteTarget
+            ? `ต้องการลบสูตรอาหาร "${deleteTarget.name}" ออกจากระบบใช่หรือไม่?`
+            : ""
+        }
+        confirmLabel="ลบสูตรอาหาร"
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </AppShell>
   );
 }
