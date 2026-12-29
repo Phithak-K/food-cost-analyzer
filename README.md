@@ -254,7 +254,7 @@ npm run dev
 ## 🧪 ชุดทดสอบ (Verification & CI)
 
 ```powershell
-# Backend Unit & Integration Tests (26 automated pytest cases:
+# Backend Unit & Integration Tests (26 automated pytest cases — runs on real PostgreSQL 16 in GitHub Actions CI via TEST_DATABASE_URL, or isolated SQLite locally:
 # JWT RBAC, Read-Endpoint RBAC, Rate Limit, Security Headers, WS Auth,
 # Yield-Aware BOM, 1-Gram Precision, Unit Guards, FOR UPDATE, Void Ledger,
 # Perishable Auto-PO, NumPy Trend, Kasavana & Smith Matrix, CHECK, KDS Persistence)
@@ -290,7 +290,7 @@ cd web; npm run typecheck; npm test; npm run build
 │       ├── context/             # Global AppContext (JWT Role Guard, Catalog, Live WebSocket)
 │       ├── lib/                 # Typed API Client, Thai Formatters, 80mm Receipt Builder & __tests__/ (12 Node Unit Tests)
 │       └── types/               # Strict TypeScript Interfaces (0 explicit any)
-├── .github/workflows/ci.yml     # GitHub Actions CI (26 Pytest + 12 Frontend Unit Tests + TypeScript + Next.js 16 Build)
+├── .github/workflows/ci.yml     # GitHub Actions CI (PostgreSQL 16 Service + 26 Pytest + 12 Frontend Unit Tests + TypeScript + Next.js 16 Build)
 ├── docker-compose.yml           # Isolated v2 Stack (PostgreSQL 16 + FastAPI + Next.js 16)
 └── README.md
 ```

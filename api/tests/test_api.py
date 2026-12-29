@@ -4,11 +4,17 @@ import tempfile
 import pytest
 from fastapi.testclient import TestClient
 
-# Configure isolated temporary SQLite database before importing app
-_tmp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
-_tmp_db.close()
-os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db.name}"
-os.environ["ALLOW_SQLITE_FALLBACK"] = "true"
+# Use real PostgreSQL 16 when TEST_DATABASE_URL is provided (e.g. GitHub Actions CI),
+# otherwise use an isolated temporary SQLite database for fast local runs.
+_external_test_db = os.environ.get("TEST_DATABASE_URL", "").strip()
+if _external_test_db:
+    os.environ["DATABASE_URL"] = _external_test_db
+    os.environ["ALLOW_SQLITE_FALLBACK"] = "false"
+else:
+    _tmp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+    _tmp_db.close()
+    os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db.name}"
+    os.environ["ALLOW_SQLITE_FALLBACK"] = "true"
 
 from app.main import app  # noqa: E402
 from app.utils.unit_converter import UnitConverter  # noqa: E402
@@ -41,6 +47,8 @@ def test_health_and_seeded_catalog(client: TestClient):
     body = res.json()
     assert body["success"] is True
     assert body["database"] == "CONNECTED"
+    if _external_test_db.startswith("postgresql"):
+        assert body["driver"] == "PostgreSQL"
 
     ing_res = client.get("/api/ingredients")
     assert ing_res.status_code == 200
@@ -297,7 +305,8 @@ def test_database_check_constraints_enforced(client: TestClient):
         db.close()
 
 
-def test_postgres_for_update_ordered_lock_sql():
+def test_postgres_for_update_ordered_lock_sql(client: TestClient):
+    _ = client
     from sqlalchemy.dialects import postgresql
     from app.database import SessionLocal
     from app.models import Ingredient
@@ -315,6 +324,10 @@ def test_postgres_for_update_ordered_lock_sql():
         )
         assert "ORDER BY ingredients.id ASC" in compiled
         assert "FOR UPDATE" in compiled
+        # Execute live query against the active test DB (real PostgreSQL 16 in CI)
+        locked_rows = q.all()
+        assert [r.id for r in locked_rows] == ["ing_1", "ing_32"]
+        db.rollback()
     finally:
         db.close()
 
